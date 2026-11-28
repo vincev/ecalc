@@ -178,6 +178,39 @@ $ ec -e '2M101 100 ^'
 1 mod 101
 ```
 
+**The Chinese remainder theorem.** x ≡ 1 (mod 5) and x ≡ 2 (mod 7)
+have one solution modulo 35. `k R` combines two modulo forms into it:
+
+```sh
+$ ec -e '1M5 2M7 k R'
+16 mod 35
+```
+
+`V R k R` solves a whole system. Sunzi's puzzle asks for a number that
+leaves 2 when divided by 3, 3 by 5, and 2 by 7:
+
+```sh
+$ ec -e '[2M3, 3M5, 2M7] V R k R'
+23 mod 105
+```
+
+Moduli that share a factor work too, modulo their lcm, and residues that
+disagree say `no solution`:
+
+```sh
+$ ec -e '1M4 3M6 k R'
+9 mod 12
+```
+
+**The gcd of a list.** `V R` folds `k g` or `k l` over a vector:
+
+```sh
+$ ec -e '[12, 18, 30, 42] V R k g'
+6
+$ ec -e '[4, 6, 10] V R k l'
+60
+```
+
 **Factor a number and multiply it back.** `V R *` folds `*` over the factors:
 
 ```sh
@@ -294,7 +327,8 @@ $ ec -e '255 d 2'
 - Logarithms, exponentials, factorial, combinations, permutations, and
   Stirling numbers of the first and second kind.
 - Gcd, lcm, the extended gcd (`35 15 k E` is `[5, 1, -2]`, as Calc's
-  `egcd`), a modular inverse, a prime test (`1` or `0`,
+  `egcd`), a modular inverse, the Chinese remainder theorem (`1M5 2M7 k R` is
+  `16 mod 35`), a prime test (`1` or `0`,
   as Calc's `prime`), prime factors as a vector (`2023 k f` is
   `[7, 17, 17]`), and Euler's totient. The next and previous prime, and the nth
   prime (`1000000 H k n` is `15485863`).

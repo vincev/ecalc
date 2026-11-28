@@ -244,6 +244,7 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
         "fmod",
         "divrem",
         "rdivrem",
+        "chinese",
         "inverse",
         "modpow",
         "floor",
@@ -464,6 +465,40 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                 format!("{}:{b} {}:{d} H \\", keys(a), keys(c)),
                 Some(format!("[floor({x}/{y}), {x}-{y}*floor({x}/{y})]")),
                 Some(format!("[{cx} \\ {cy}, {cx} % {cy}]")),
+            )
+        }
+        // `k R` against PARI/GP's `chinese`, folded over two to four
+        // congruences with `V R`. Moduli that share a factor are common, so
+        // `no solution` turns up too. The reference keeps the modulus.
+        "chinese" => {
+            let count = rng.range(2, 5) as usize;
+            let forms: Vec<(i128, i128)> = (0..count)
+                .map(|_| {
+                    let m = if rng.chance(0.5) {
+                        rng.range(1, 60)
+                    } else {
+                        rng.range(1, 1_000_000_000)
+                    };
+                    (rng.range(-1_000_000_000, 1_000_000_000), m)
+                })
+                .collect();
+            let ec: Vec<String> = forms
+                .iter()
+                .map(|(a, m)| format!("{}M{m}", keys(*a)))
+                .collect();
+            let pari: Vec<String> = forms.iter().map(|(a, m)| format!("Mod({a},{m})")).collect();
+            let program = if count == 2 {
+                format!("{} {} k R", ec[0], ec[1])
+            } else {
+                format!("[{}] V R k R", ec.join(", "))
+            };
+            case(
+                program,
+                Some(format!(
+                    "iferr(my(c=chinese([{}])); Str(lift(c), \" mod \", c.mod), E, \"none\")",
+                    pari.join(",")
+                )),
+                None,
             )
         }
         "ridiv" | "rmod" => {
@@ -1035,6 +1070,10 @@ fn same_elements(ec: &str, reference: &str) -> bool {
 /// Same number, allowing for how each program writes it. A vector or a
 /// matrix compares without its spaces and moduli, with `/` for a fraction.
 fn same_exact(ec: &str, reference: &str) -> bool {
+    // A reference that names its modulus, as `k R` has, must match whole.
+    if reference.contains(" mod ") {
+        return ec == reference;
+    }
     if ec.starts_with('[') {
         let plain = |text: &str| text.replace(' ', "").replace(':', "/");
         let (ec, reference) = (plain(&without_moduli(ec)), plain(reference));

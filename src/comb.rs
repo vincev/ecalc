@@ -116,6 +116,27 @@ pub fn mod_inverse(a: &Value, m: &Value, _mode: &Mode) -> Result<Value, CalcErro
     Ok(Value::from_int(eg.x.mod_floor(&m)))
 }
 
+/// `k R`: the Chinese remainder theorem, as PARI/GP's `chinese`. `a mod m`
+/// and `b mod n` become the one form modulo `lcm(m, n)` that agrees with
+/// both. The moduli may share a factor; then the residues must agree modulo
+/// the gcd, or the message is `no solution`.
+pub fn chinese(x: &Value, y: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    let (Value::Mod(a, m), Value::Mod(b, n)) = (x, y) else {
+        return Err(CalcError::Domain("k R needs modulo forms"));
+    };
+    let g = m.gcd(n);
+    let diff = b - a;
+    if !diff.mod_floor(&g).is_zero() {
+        return Err(CalcError::Domain("no solution"));
+    }
+    let (m_g, n_g) = (m / &g, n / &g);
+    // m/g is a unit modulo n/g, since g took every common factor.
+    let inv = m_g.extended_gcd(&n_g).x;
+    let t = ((&diff / &g) * inv).mod_floor(&n_g);
+    let lcm = &m_g * n;
+    Value::make_mod(a + m * t, lcm)
+}
+
 pub fn factorial(v: &Value, mode: &Mode) -> Result<Value, CalcError> {
     if let Some(result) = half_factorial(v, mode.prec) {
         return result.map(|f| Value::real(Real::Float(f)));

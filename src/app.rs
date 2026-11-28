@@ -1082,6 +1082,7 @@ impl App {
             (Prefix::K, 'l') => self.run(Engine::lcm),
             (Prefix::K, 'E') => self.run(Engine::egcd),
             (Prefix::K, 'i') => self.run(Engine::mod_inverse),
+            (Prefix::K, 'R') => self.run(Engine::chinese),
             (Prefix::K, 'p') => self.run(Engine::prime_test),
             (Prefix::K, 'f') => self.run(Engine::prime_factors),
             (Prefix::K, 't') => self.run(Engine::totient),
@@ -1839,6 +1840,38 @@ mod tests {
         app.press(Key::Ctrl('l'));
         app.keys("r1");
         assert_eq!(app.top_string().as_deref(), Some("5"));
+    }
+
+    #[test]
+    fn chinese_remainder_combines_modulo_forms() {
+        let top = |keys: &str| {
+            let mut app = App::new();
+            app.keys(keys);
+            app.top_string()
+                .unwrap_or_else(|| panic!("{keys}: {}", app.engine().message()))
+        };
+        // PARI/GP's chinese.
+        for (keys, want) in [
+            ("1M5 2M7kR", "16 mod 35"),
+            ("2M7 1M5kR", "16 mod 35"),
+            ("[2M3, 3M5, 2M7] VRkR", "23 mod 105"),
+            ("1M4 3M6kR", "9 mod 12"),
+            ("3M6 3M6kR", "3 mod 6"),
+            ("0M1 4M9kR", "4 mod 9"),
+            ("[1M5, 1M6] [2M7, 2M7]kR", "[16 mod 35, 37 mod 42]"),
+        ] {
+            assert_eq!(top(keys), want, "{keys}");
+        }
+        for (keys, message) in [
+            ("1M4 2M6kR", "no solution"),
+            ("1M5 2kR", "k R needs modulo forms"),
+            ("1 2kR", "k R needs modulo forms"),
+        ] {
+            let mut app = App::new();
+            app.keys(keys);
+            assert_eq!(app.engine().message(), message, "{keys}");
+            assert_eq!(app.engine().stack().len(), 2, "{keys}");
+        }
     }
 
     #[test]

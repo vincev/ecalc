@@ -457,6 +457,11 @@ impl Engine {
         self.binop(comb::mod_inverse);
     }
 
+    /// `k R`. Two modulo forms become one: `1M5 2M7 k R` is `16 mod 35`.
+    pub fn chinese(&mut self) {
+        self.binop_mod(comb::chinese);
+    }
+
     /// `k c`. The count is on top.
     pub fn choose(&mut self) {
         self.binop(comb::choose);

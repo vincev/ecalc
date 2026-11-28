@@ -614,6 +614,15 @@ const BINDINGS: &[Binding] = &[
         catalog: true,
     },
     Binding {
+        keys: "k R",
+        name: "chinese",
+        summary: "Chinese remainder",
+        body: "k R combines two modulo forms into the one that agrees with both, as PARI/GP's chinese. x ≡ 1 (mod 5) and x ≡ 2 (mod 7) is 1M5 2M7 k R, which is 16 mod 35. V R k R solves a whole system: [2M3, 3M5, 2M7] V R k R is 23 mod 105. Moduli that share a factor give a form modulo their lcm (1M4 3M6 k R is 9 mod 12), and residues that disagree say no solution. Calc has no such command.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
         keys: "k p",
         name: "prime",
         summary: "primality test, 1 or 0",
@@ -1240,7 +1249,7 @@ pub(crate) const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: "Integers",
         keys: &[
-            "!", "f Q", "f I", "k g", "k l", "k E", "k i", "k c", "Hk c", "k s", "Hk s",
+            "!", "f Q", "f I", "k g", "k l", "k E", "k i", "k R", "k c", "Hk c", "k s", "Hk s",
         ],
         new_page: false,
     },
