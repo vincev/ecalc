@@ -293,6 +293,28 @@ $ ec -e 'm f [5, 6] [[1, 2], [3, 4]] /'
 [-4, 9:2]
 ```
 
+**Moving values on the stack.** `n @` brings level n to the top, `n I @`
+sends the top back down to level n, `n H @` copies level n, and `0 @`
+reverses the stack. `4 v p` packs the stack at the end to show it whole:
+
+```sh
+$ ec -e '1 2 3 4 3 @ 4 v p'
+[1, 3, 4, 2]
+$ ec -e '1 2 3 4 3 I @ 4 v p'
+[1, 4, 2, 3]
+$ ec -e '1 2 3 4 3 H @ 5 v p'
+[1, 2, 3, 4, 2]
+$ ec -e '1 2 3 4 0 @ 4 v p'
+[4, 3, 2, 1]
+```
+
+`2 @` swaps, so `3 4 2 @ -` is 4 − 3:
+
+```sh
+$ ec -e '3 4 2 @ -'
+1
+```
+
 **Pairs.** `2 v p` packs two vectors into the rows of a matrix, and `v t`
 turns the rows into columns, so each row is a pair:
 
