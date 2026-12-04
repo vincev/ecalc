@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "ecalc"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "clap",
  "crossterm",

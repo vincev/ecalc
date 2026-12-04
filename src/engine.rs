@@ -77,6 +77,14 @@ struct Snapshot {
     vars: BTreeMap<String, Value>,
 }
 
+/// What `@` does with the level it pops.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StackAt {
+    Roll,
+    RollDown,
+    Pick,
+}
+
 #[derive(Clone, Debug)]
 pub struct Engine {
     stack: Vec<Value>,
@@ -619,6 +627,70 @@ impl Engine {
         if !self.is_error() && incomplete.get() {
             self.show("may not be fully factored");
         }
+    }
+
+    /// `n @`: level `n` to the top, the levels above it shifting down
+    /// (RPL `ROLL`, Calc's `C-u n M-TAB`). `0 @` reverses the stack, as
+    /// Calc's prefix 0.
+    pub fn roll_from(&mut self) {
+        self.stack_at(StackAt::Roll);
+    }
+
+    /// `n I @`: the top down to level `n` (RPL `ROLLD`, Calc's `C-u n TAB`).
+    /// It undoes `n @`.
+    pub fn roll_to(&mut self) {
+        self.stack_at(StackAt::RollDown);
+    }
+
+    /// `n H @`: a copy of level `n` to the top (RPL `PICK`, Calc's
+    /// `C-u n C-j`).
+    pub fn pick(&mut self) {
+        self.stack_at(StackAt::Pick);
+    }
+
+    /// Pop the level `n` on top, as `v p` pops its count, then act on the
+    /// stack under it. A level past the bottom, however large, is too few
+    /// arguments, and the stack stays, count included.
+    fn stack_at(&mut self, how: StackAt) {
+        let Some(top) = self.stack.last() else {
+            self.fail(CalcError::StackUnderflow);
+            return;
+        };
+        let Some(level) = value::exact_int(top).filter(|n| n.sign() != num_bigint::Sign::Minus)
+        else {
+            self.fail(CalcError::Domain("@ needs a level"));
+            return;
+        };
+        let len = self.stack.len() - 1;
+        // A level too large for `usize` is past the bottom too.
+        let n = usize::try_from(level).unwrap_or(usize::MAX);
+        if n == 0 && how == StackAt::Pick {
+            self.fail(CalcError::Domain("@ needs a level"));
+            return;
+        }
+        if n > len {
+            self.fail(CalcError::StackUnderflow);
+            return;
+        }
+        self.checkpoint();
+        self.stack.pop();
+        if n == 0 {
+            self.stack.reverse();
+        } else {
+            let at = len - n;
+            match how {
+                StackAt::Roll => {
+                    let value = self.stack.remove(at);
+                    self.stack.push(value);
+                }
+                StackAt::RollDown => {
+                    let value = self.stack.pop().expect("level 1");
+                    self.stack.insert(at, value);
+                }
+                StackAt::Pick => self.stack.push(self.stack[at].clone()),
+            }
+        }
+        self.succeed();
     }
 
     /// `v p`. Pop a count, then pack that many values into one vector, the

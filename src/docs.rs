@@ -74,6 +74,33 @@ const BINDINGS: &[Binding] = &[
         catalog: true,
     },
     Binding {
+        keys: "@",
+        name: "roll",
+        summary: "level n to the top",
+        body: "n @ pops the level n, as v p pops its count, and brings level n to the top; the values above it shift down. 1 2 3 4 3 @ leaves 1 3 4 2. 2 @ swaps, as Tab does. 0 @ reverses the stack. A level deeper than the stack is too few arguments, and the stack stays. It is RPL's ROLL and Calc's C-u n M-TAB.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "I @",
+        name: "rolld",
+        summary: "the top down to level n",
+        body: "n I @ pops the level n and sends the top down to level n; the values between shift up. 1 2 3 4 3 I @ leaves 1 4 2 3. It undoes n @, and 0 I @ reverses the stack, as 0 @ does. It is RPL's ROLLD and Calc's C-u n TAB.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "H @",
+        name: "pick",
+        summary: "copy level n to the top",
+        body: "n H @ pops the level n and pushes a copy of level n. 1 2 3 4 3 H @ leaves 1 2 3 4 2. 1 H @ duplicates the top. It is RPL's PICK and Calc's C-u n C-j.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
         keys: "C-r",
         name: "redo",
         summary: "undo an undo",
@@ -1201,7 +1228,9 @@ pub(crate) struct HelpGroup {
 pub(crate) const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: "Stack",
-        keys: &["ret", "del", "tab", "S-Tab", "u", "C-r", "C-l", "Esc", "←→"],
+        keys: &[
+            "ret", "del", "tab", "S-Tab", "@", "I @", "H @", "u", "C-r", "C-l", "Esc", "←→",
+        ],
         new_page: false,
     },
     HelpGroup {

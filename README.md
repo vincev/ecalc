@@ -22,6 +22,8 @@ ec
 
 Quit with `q`. Type the numbers first, then the operation. Space or Enter
 pushes, DEL pops, and `C-l` clears the whole stack (`u` brings it back).
+`n @` brings level n to the top, as RPL's `ROLL`: `2 @` swaps, `I @` sends
+the top back down, `H @` copies the level, and `0 @` reverses the stack.
 
 ```
 0.1 0.2 +  -> 0.3
@@ -210,6 +212,17 @@ $ ec -e '[12, 18, 30, 42] V R k g'
 $ ec -e '[4, 6, 10] V R k l'
 60
 ```
+
+**A primitive root.** 2 is a primitive root modulo 11 when 2^(10/q) is not
+1 for any prime q dividing 10. `10 k f` gives the primes, `V M /` divides
+10 by each, and `2 @` brings `2M11` above the exponents:
+
+```sh
+$ ec -e '10 10 k f V M / 2M11 2 @ ^'
+[10 mod 11, 4 mod 11]
+```
+
+Neither is `1 mod 11`, so 2 is a primitive root.
 
 **Factor a number and multiply it back.** `V R *` folds `*` over the factors:
 

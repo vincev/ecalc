@@ -1331,6 +1331,14 @@ impl App {
                 }
             }
             '%' => self.run(Engine::modulo),
+            '@' => {
+                let op = match (self.inverse, self.hyperbolic) {
+                    (_, true) => Engine::pick,
+                    (true, false) => Engine::roll_to,
+                    (false, false) => Engine::roll_from,
+                };
+                self.run(op);
+            }
             ':' => self.run(Engine::div_fraction),
             '!' => self.run(Engine::factorial),
             'k' => self.prefix = Prefix::K,
@@ -1872,6 +1880,50 @@ mod tests {
             assert_eq!(app.engine().message(), message, "{keys}");
             assert_eq!(app.engine().stack().len(), 2, "{keys}");
         }
+    }
+
+    #[test]
+    fn at_rolls_and_picks_levels() {
+        let stack = |keys: &str| {
+            let mut app = App::new();
+            app.keys(keys);
+            let shown: Vec<String> = app.engine().stack().iter().map(|v| v.to_string()).collect();
+            (shown.join(" "), app.engine().message().to_string())
+        };
+        for (keys, want) in [
+            ("1 2 3 4 3@", "1 3 4 2"),
+            ("1 2 3 4 3I@", "1 4 2 3"),
+            ("1 2 3 4 3H@", "1 2 3 4 2"),
+            ("1 2 3 4 0@", "4 3 2 1"),
+            ("1 2 3 4 0I@", "4 3 2 1"),
+            ("1 2 3 4 2@", "1 2 4 3"),
+            ("1 2 3 4 1@", "1 2 3 4"),
+            ("1 2 3 4 1H@", "1 2 3 4 4"),
+            ("1 2 3 4 4@", "2 3 4 1"),
+            ("1 2 3 4 3@3I@", "1 2 3 4"),
+            ("1 2 3 4 3I@3@", "1 2 3 4"),
+        ] {
+            assert_eq!(stack(keys).0, want, "{keys}");
+        }
+        // The stack stays, count included.
+        for (keys, want, message) in [
+            ("1 2 5@", "1 2 5", "too few arguments"),
+            ("1 2 1e100@", "1 2 1e100", "too few arguments"),
+            ("1 2 1.5@", "1 2 1.5", "@ needs a level"),
+            ("1 2 _1@", "1 2 -1", "@ needs a level"),
+            ("1 2 0H@", "1 2 0", "@ needs a level"),
+        ] {
+            assert_eq!(
+                stack(keys),
+                (want.to_string(), message.to_string()),
+                "{keys}"
+            );
+        }
+        // One undo step.
+        let mut app = App::new();
+        app.keys("1 2 3 3@u");
+        let shown: Vec<String> = app.engine().stack().iter().map(|v| v.to_string()).collect();
+        assert_eq!(shown.join(" "), "1 2 3 3");
     }
 
     #[test]
