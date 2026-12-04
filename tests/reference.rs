@@ -245,6 +245,7 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
         "divrem",
         "rdivrem",
         "chinese",
+        "vsort",
         "inverse",
         "modpow",
         "floor",
@@ -499,6 +500,43 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                     pari.join(",")
                 )),
                 None,
+            )
+        }
+        // `V S`, `I V S`, and `V +` against Calc's `sort`, `rsort`, and
+        // `rdup`, on reals drawn from a small pool so that equal values meet
+        // as integers, fractions, and floats.
+        "vsort" => {
+            let count = rng.range(0, 9) as usize;
+            let pool = |rng: &mut Rng| -> (String, String) {
+                let n = rng.range(-4, 5);
+                match rng.range(0, 3) {
+                    0 => (keys(n), n.to_string()),
+                    1 => {
+                        let d = rng.range(1, 4);
+                        (format!("{}:{d}", keys(n)), format!("{n}:{d}"))
+                    }
+                    _ => {
+                        let tenths = rng.range(-40, 41);
+                        let text = format!(
+                            "{}{}.{}",
+                            if tenths < 0 { "-" } else { "" },
+                            tenths.abs() / 10,
+                            tenths.abs() % 10
+                        );
+                        (text.replace('-', "_"), text)
+                    }
+                }
+            };
+            let (ec, calc): (Vec<String>, Vec<String>) = (0..count).map(|_| pool(rng)).unzip();
+            let (key, function) = match rng.range(0, 3) {
+                0 => ("V S", "sort"),
+                1 => ("I V S", "rsort"),
+                _ => ("V +", "rdup"),
+            };
+            case(
+                format!("[{}] {key}", ec.join(", ")),
+                None,
+                Some(format!("{function}([{}])", calc.join(", "))),
             )
         }
         "ridiv" | "rmod" => {

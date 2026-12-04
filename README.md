@@ -71,6 +71,8 @@ Two one-shot prefixes change the next key:
 `v p` packs values from the stack into a vector (`1 2 3 3 v p` is
 `[1, 2, 3]`), `v u` unpacks one, `v x` builds `[1, 2, ..., n]`, and `v l`
 is the length.
+`V S` sorts a vector, `I V S` sorts it largest first, and `V +` sorts it
+and keeps each value once (`16 k f V +` is `[2]`).
 
 A vector of rows of one length is a matrix, and `* / ^ &` take it whole, as
 in Calc:
@@ -224,6 +226,16 @@ $ ec -e '10 10 k f V M / 2M11 2 @ ^'
 ```
 
 Neither is `1 mod 11`, so 2 is a primitive root.
+
+The factors can repeat, as for 16 = 2^4. `V +` keeps each prime once.
+2 is not a primitive root modulo 17, and 3 is:
+
+```sh
+$ ec -e '16 16 k f V + V M / 2M17 2 @ ^'
+[1 mod 17]
+$ ec -e '16 16 k f V + V M / 3M17 2 @ ^'
+[16 mod 17]
+```
 
 **Factor a number and multiply it back.** `V R *` folds `*` over the factors:
 

@@ -14,7 +14,9 @@ use crate::matrix::{self, NOT_A_MATRIX, Shape};
 use crate::value::{self, Mode, NOT_FOR_VECTOR, Real, Value};
 use num_bigint::BigInt;
 use num_integer::Integer;
+use num_rational::BigRational;
 use num_traits::{One, Signed, Zero};
+use std::cmp::Ordering;
 
 const SAME_LENGTH: CalcError = CalcError::Domain("vectors need the same length");
 const NEGATIVE_POWER: CalcError = CalcError::Domain("a vector has no negative power");
@@ -212,5 +214,111 @@ pub(crate) fn recip(v: &Value, mode: &Mode) -> Result<Value, CalcError> {
         Shape::Matrix(_, _) => matrix::inverse(v, mode),
         Shape::Flat(_) => Err(NOT_FOR_VECTOR),
         Shape::Ragged => Err(NOT_A_MATRIX),
+    }
+}
+
+/// `V S`: the elements in Calc's order, as its `sort`. Reals come first by
+/// value, then complex numbers by real and imaginary part, then modulo
+/// forms by residue and modulus, then vectors element by element. Equal
+/// values keep an integer before a fraction before a float.
+pub fn sort(v: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    let Value::Vector(items) = v else {
+        return Err(CalcError::Domain("V S needs a vector"));
+    };
+    let mut items = items.clone();
+    items.sort_by(order);
+    Ok(Value::Vector(items))
+}
+
+/// `I V S`: the reverse of `V S`, as Calc's `rsort`.
+pub fn rsort(v: &Value, mode: &Mode) -> Result<Value, CalcError> {
+    let Value::Vector(mut items) = sort(v, mode)? else {
+        unreachable!("sort gives a vector");
+    };
+    items.reverse();
+    Ok(Value::Vector(items))
+}
+
+/// `V +`: sorted, with values that are equal kept once, as Calc's `rdup`.
+/// The first of equal values stays, so `[2., 2, 4:2]` is `[2]`. A number
+/// becomes a vector of itself.
+pub fn rdup(v: &Value, mode: &Mode) -> Result<Value, CalcError> {
+    let Value::Vector(_) = v else {
+        return Ok(Value::Vector(vec![v.clone()]));
+    };
+    let Value::Vector(mut items) = sort(v, mode)? else {
+        unreachable!("sort gives a vector");
+    };
+    items.dedup_by(|later, kept| by_value(later, kept) == Ordering::Equal);
+    Ok(Value::Vector(items))
+}
+
+/// Calc's order: by value, then the more exact first. Sorting by value
+/// before exactness keeps equal values together, so `V +` drops every
+/// duplicate; Calc compares part by part and can leave `(1, 2)` and
+/// `(1., 2)` apart.
+fn order(a: &Value, b: &Value) -> Ordering {
+    by_value(a, b).then_with(|| by_exactness(a, b))
+}
+
+fn kind(v: &Value) -> u8 {
+    match v {
+        Value::Real(_) => 0,
+        Value::Complex(_, _) => 1,
+        Value::Mod(_, _) => 2,
+        Value::Vector(_) => 3,
+    }
+}
+
+fn by_value(a: &Value, b: &Value) -> Ordering {
+    match (a, b) {
+        (Value::Real(x), Value::Real(y)) => real_cmp(x, y),
+        (Value::Complex(xr, xi), Value::Complex(yr, yi)) => {
+            real_cmp(xr, yr).then_with(|| real_cmp(xi, yi))
+        }
+        (Value::Mod(x, m), Value::Mod(y, n)) => x.cmp(y).then_with(|| m.cmp(n)),
+        (Value::Vector(xs), Value::Vector(ys)) => xs
+            .iter()
+            .zip(ys)
+            .map(|(x, y)| by_value(x, y))
+            .find(|o| o.is_ne())
+            .unwrap_or_else(|| xs.len().cmp(&ys.len())),
+        _ => kind(a).cmp(&kind(b)),
+    }
+}
+
+fn by_exactness(a: &Value, b: &Value) -> Ordering {
+    let rank = |r: &Real| match r {
+        Real::Int(_) => 0,
+        Real::Rat(_) => 1,
+        Real::Float(_) => 2,
+    };
+    match (a, b) {
+        (Value::Real(x), Value::Real(y)) => rank(x).cmp(&rank(y)),
+        (Value::Complex(xr, xi), Value::Complex(yr, yi)) => rank(xr)
+            .cmp(&rank(yr))
+            .then_with(|| rank(xi).cmp(&rank(yi))),
+        (Value::Vector(xs), Value::Vector(ys)) => xs
+            .iter()
+            .zip(ys)
+            .map(|(x, y)| by_exactness(x, y))
+            .find(|o| o.is_ne())
+            .unwrap_or(Ordering::Equal),
+        _ => Ordering::Equal,
+    }
+}
+
+/// Two reals compared exactly, a float as the decimal it is.
+fn real_cmp(a: &Real, b: &Real) -> Ordering {
+    let exact = |r: &Real| match r {
+        Real::Int(n) => Some(BigRational::from(n.clone())),
+        Real::Rat(q) => Some(q.clone()),
+        Real::Float(_) => None,
+    };
+    match (a, b) {
+        (Real::Float(x), Real::Float(y)) => x.cmp_val(y),
+        (Real::Float(x), _) => x.cmp_rational(&exact(b).expect("exact")),
+        (_, Real::Float(y)) => y.cmp_rational(&exact(a).expect("exact")).reverse(),
+        _ => exact(a).cmp(&exact(b)),
     }
 }

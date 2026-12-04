@@ -314,6 +314,47 @@ impl DecFloat {
         }
     }
 
+    /// Exact comparison with a rational, for any exponent. The orders
+    /// settle most cases; only values within a factor of ten or so are
+    /// multiplied out.
+    pub fn cmp_rational(&self, q: &num_rational::BigRational) -> Ordering {
+        let sign = |negative: bool, zero: bool| match (zero, negative) {
+            (true, _) => 0,
+            (false, true) => -1,
+            (false, false) => 1,
+        };
+        let (a, b) = (
+            sign(self.is_negative(), self.is_zero()),
+            sign(q.is_negative(), q.is_zero()),
+        );
+        if a != b || a == 0 {
+            return a.cmp(&b);
+        }
+        // |q| lies in (10^(order - 1), 10^(order + 1)).
+        let order = i64::from(digit_count(q.numer())) - i64::from(digit_count(q.denom()));
+        let magnitude = if self.order() > order {
+            Ordering::Greater
+        } else if self.order() < order - 1 {
+            Ordering::Less
+        } else {
+            let (num, den) = (q.numer().abs(), q.denom());
+            let mantissa = self.mantissa.abs();
+            // Close orders keep the exponent within the digits of `q`.
+            match u32::try_from(self.exponent) {
+                Ok(e) => (mantissa * pow10(e) * den).cmp(&num),
+                Err(_) => {
+                    let e = u32::try_from(-self.exponent).unwrap_or(u32::MAX);
+                    (mantissa * den).cmp(&(num * pow10(e)))
+                }
+            }
+        };
+        if a < 0 {
+            magnitude.reverse()
+        } else {
+            magnitude
+        }
+    }
+
     /// Exact rational `mantissa * 10^exponent`.
     pub fn to_rational(&self) -> Option<num_rational::BigRational> {
         use num_rational::BigRational;

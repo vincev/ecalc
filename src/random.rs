@@ -2,9 +2,11 @@
 //!
 //! Everything comes from `rand::rng()`, a ChaCha12 generator seeded from
 //! the operating system and reseeded every 64 kB, so the numbers are fit
-//! for keys and draws. Integers are drawn by rejection, so every value of a
-//! range is exactly as likely as any other. Calc reduces a few extra random
-//! digits modulo the limit, which leans slightly towards the small values.
+//! for keys and draws. Test builds draw from a fixed seed instead (`fill`),
+//! so a test that counts outcomes never fails by chance. Integers are drawn
+//! by rejection, so every value of a range is exactly as likely as any
+//! other. Calc reduces a few extra random digits modulo the limit, which
+//! leans slightly towards the small values.
 
 use crate::error::CalcError;
 use crate::float::{DecFloat, pow10};
@@ -20,15 +22,33 @@ const EMPTY: CalcError = CalcError::Domain("random of an empty vector");
 const COUNT: CalcError = CalcError::Domain("shuffle needs a nonnegative integer count");
 const TOO_MANY: CalcError = CalcError::Domain("shuffle asks for more values than there are");
 
+/// Random bytes. Every random number comes through here.
+#[cfg(not(test))]
+fn fill(buffer: &mut [u8]) {
+    rand::rng().fill_bytes(buffer);
+}
+
+/// Tests draw from a fixed seed, one stream per test thread, so a test that
+/// counts outcomes gives the same answer on every run.
+#[cfg(test)]
+fn fill(buffer: &mut [u8]) {
+    use rand::SeedableRng;
+    use std::cell::RefCell;
+    thread_local! {
+        static SEEDED: RefCell<rand::rngs::StdRng> =
+            RefCell::new(rand::rngs::StdRng::seed_from_u64(0x5eed));
+    }
+    SEEDED.with(|rng| rng.borrow_mut().fill_bytes(buffer));
+}
+
 /// A uniform integer in `[0, limit)`. `limit` is positive.
 fn below(limit: &BigInt) -> BigInt {
     let bits = limit.bits();
     let bytes = usize::try_from(bits.div_ceil(8)).unwrap_or(usize::MAX);
     let spare = bytes as u64 * 8 - bits;
-    let mut rng = rand::rng();
     let mut buffer = vec![0u8; bytes];
     loop {
-        rng.fill_bytes(&mut buffer);
+        fill(&mut buffer);
         // Keep exactly `bits` bits, so at least half the draws land below.
         if let Some(top) = buffer.first_mut() {
             *top &= 0xffu8 >> spare;

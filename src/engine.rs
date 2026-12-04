@@ -695,6 +695,21 @@ impl Engine {
 
     /// `v p`. Pop a count, then pack that many values into one vector, the
     /// deepest first. `1 2 3 3 v p` is `[1, 2, 3]`.
+    /// `V S`, as Calc's `sort`.
+    pub fn sort(&mut self) {
+        self.unary_whole(vector::sort);
+    }
+
+    /// `I V S`, as Calc's `rsort`.
+    pub fn rsort(&mut self) {
+        self.unary_whole(vector::rsort);
+    }
+
+    /// `V +`, as Calc's `rdup`: sorted, each value once.
+    pub fn rdup(&mut self) {
+        self.unary_whole(vector::rdup);
+    }
+
     pub fn pack(&mut self) {
         let Some(top) = self.stack.last() else {
             self.fail(CalcError::StackUnderflow);

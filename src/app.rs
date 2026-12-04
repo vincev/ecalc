@@ -1154,6 +1154,14 @@ impl App {
             (Prefix::V, 't') => self.run(Engine::transpose),
             (Prefix::V, 'J') => self.run(Engine::conj_transpose),
             (Prefix::V, 'D') => self.run(Engine::determinant),
+            (Prefix::V, '+') => self.run(Engine::rdup),
+            (Prefix::V, 'S') => {
+                if self.inverse {
+                    self.run(Engine::rsort);
+                } else {
+                    self.run(Engine::sort);
+                }
+            }
             (Prefix::V, 'T') => self.run(Engine::trace),
             (Prefix::V, 'i') => self.run(Engine::identity),
             (Prefix::V, 'C') => self.run(Engine::cross),
@@ -1930,6 +1938,46 @@ mod tests {
         app.keys("1 2 3 3@u");
         let shown: Vec<String> = app.engine().stack().iter().map(|v| v.to_string()).collect();
         assert_eq!(shown.join(" "), "1 2 3 3");
+    }
+
+    #[test]
+    fn sort_and_remove_duplicates_follow_calc() {
+        let top = |keys: &str| {
+            let mut app = App::new();
+            app.keys(keys);
+            app.top_string()
+                .unwrap_or_else(|| panic!("{keys}: {}", app.engine().message()))
+        };
+        // Emacs Calc's sort, rsort, and rdup.
+        for (keys, want) in [
+            ("16kfV+", "[2]"),
+            ("[5, 3, 5, 1, 3]V+", "[1, 3, 5]"),
+            ("[5, 3, 5, 1]VS", "[1, 3, 5, 5]"),
+            ("[5, 3, 5, 1]IVS", "[5, 5, 3, 1]"),
+            ("[2., 2, 4:2]VS", "[2, 2, 2.]"),
+            ("[2., 2, 4:2]V+", "[2]"),
+            ("[0.5, 1:2]V+", "[1:2]"),
+            (
+                "[[1, 2], 2M7, (1, 1), 5, 1:2, 0.5]VS",
+                "[1:2, 0.5, 5, (1, 1), 2 mod 7, [1, 2]]",
+            ),
+            ("[3M8, 3M7, 2M9]VS", "[2 mod 9, 3 mod 7, 3 mod 8]"),
+            ("[[1, 2], [1], [0, 9], []]VS", "[[], [0, 9], [1], [1, 2]]"),
+            ("[3, 3M7, 3.]V+", "[3, 3 mod 7]"),
+            ("5V+", "[5]"),
+            ("[]V+", "[]"),
+            // Calc leaves (1., 2) apart from (1, 2); here equal values meet.
+            ("[(1, 2), (1., 2), (1, 3)]V+", "[(1, 2), (1, 3)]"),
+            (
+                "[1e999999, 5, _1e999999, 1:3, 0.333333333333]VS",
+                "[-1e999999, 0.333333333333, 1:3, 5, 1e999999]",
+            ),
+        ] {
+            assert_eq!(top(keys), want, "{keys}");
+        }
+        let mut app = App::new();
+        app.keys("5VS");
+        assert_eq!(app.engine().message(), "V S needs a vector");
     }
 
     #[test]
