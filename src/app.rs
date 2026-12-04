@@ -36,23 +36,29 @@ pub enum Key {
 }
 
 /// Where a sideways scroll key moves a row of `len` characters shown
-/// `width` wide, as in Emacs: `C-a` and `C-e` jump to the start and the end,
-/// Left and Right (`C-b`, `C-f`) move a window less the two `$` columns, so
-/// no character is skipped. `None` for any other key.
+/// `width` wide, as in Emacs: Left and Right (`C-b`, `C-f`) move one
+/// character, `<` and `>` a window less the two `$` columns (Calc's
+/// `calc-scroll-left` and `calc-scroll-right`), so no character is skipped,
+/// and `C-a` and `C-e` jump to the start and the end. `None` for any other
+/// key.
 pub(crate) fn hscroll(offset: usize, key: Key, len: usize, width: usize) -> Option<usize> {
     let max = max_hscroll(len, width);
-    let step = width.saturating_sub(2).max(1);
+    let page = width.saturating_sub(2).max(1);
     let offset = offset.min(max);
+    let left = |step: usize| offset.saturating_sub(step);
+    let right = |step: usize| (offset + step).min(max);
     Some(match key {
         Key::Home => 0,
         Key::End => max,
-        Key::Left => offset.saturating_sub(step),
-        Key::Right => (offset + step).min(max),
+        Key::Left => left(1),
+        Key::Right => right(1),
+        Key::Char('<') => left(page),
+        Key::Char('>') => right(page),
         Key::Ctrl(c) => match c.to_ascii_lowercase() {
             'a' => 0,
             'e' => max,
-            'b' => offset.saturating_sub(step),
-            'f' => (offset + step).min(max),
+            'b' => left(1),
+            'f' => right(1),
             _ => return None,
         },
         _ => return None,

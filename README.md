@@ -36,8 +36,9 @@ Press `?` for the keys. Press `?` again for a page on each one, and type
 to search (`isqrt` finds `f Q`).
 
 A value wider than the screen stays on one row, as in Emacs: `$` marks
-digits hidden on either side. Left and Right scroll it, and `C-a` and `C-e`
-(or Home and End) jump to the start and the end.
+digits hidden on either side. Left and Right (or `C-b` and `C-f`) scroll it
+one character at a time, `<` and `>` a screen at a time, and `C-a` and
+`C-e` (or Home and End) jump to the start and the end.
 
 ### Vectors and matrices
 

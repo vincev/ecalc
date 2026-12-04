@@ -1945,11 +1945,28 @@ mod tests {
         assert!(shown[1].ends_with('$'));
         assert_eq!(&shown[1][..width - 1], &full[..width - 1]);
 
+        // Right moves one character: the `$` covers the first, and the
+        // next character comes in before the closing `$`.
         app.press(Key::Right);
         let shown = stack_rows(&mut app, 40, 12);
         assert_eq!(shown[0], "$", "a short value scrolled away");
-        let step = width - 2;
-        assert_eq!(shown[1], format!("${}$", &full[step + 1..step + width - 1]));
+        assert_eq!(shown[1], format!("${}$", &full[2..width]));
+        app.press(Key::Ctrl('f'));
+        assert_eq!(
+            stack_rows(&mut app, 40, 12)[1],
+            format!("${}$", &full[3..width + 1])
+        );
+        app.press(Key::Left);
+        app.press(Key::Ctrl('b'));
+        assert!(stack_rows(&mut app, 40, 12)[1].starts_with(&full[..5]));
+
+        // `>` and `<` move a screen less the two `$` columns.
+        app.press(Key::Char('>'));
+        let shown = stack_rows(&mut app, 40, 12);
+        let page = width - 2;
+        assert_eq!(shown[1], format!("${}$", &full[page + 1..page + width - 1]));
+        app.press(Key::Char('<'));
+        assert!(stack_rows(&mut app, 40, 12)[1].starts_with(&full[..5]));
 
         app.press(Key::Ctrl('e'));
         let shown = stack_rows(&mut app, 40, 12);

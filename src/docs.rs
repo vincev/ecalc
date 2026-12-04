@@ -113,7 +113,16 @@ const BINDINGS: &[Binding] = &[
         keys: "←→",
         name: "scroll",
         summary: "scroll long values sideways",
-        body: "A value wider than the screen stays on one row, as in Emacs Calc: $ in the last column means more follows, and $ in the first means text is hidden to the left. Left and Right, or C-b and C-f, scroll every stack row by a screen. C-a or Home goes to the start, C-e or End to the end. Any other key returns to the start. In the trail the same keys scroll the selected row.",
+        body: "A value wider than the screen stays on one row, as in Emacs Calc: $ in the last column means more follows, and $ in the first means text is hidden to the left. Left and Right, or C-b and C-f, scroll every stack row by one character, so you can follow it as it moves; hold the key to keep going. < and > scroll by a screen, as Calc's scroll keys. C-a or Home goes to the start, C-e or End to the end. Any other key returns to the start. In the trail the same keys scroll the selected row.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "< >",
+        name: "page",
+        summary: "scroll long values a screen",
+        body: "< and > scroll every stack row sideways by a screen, less the two $ columns, so no character is skipped, as Calc's calc-scroll-left and calc-scroll-right. Left and Right move one character at a time. In the trail they scroll the selected row.",
         bar: None,
         mode: None,
         catalog: true,
@@ -1229,7 +1238,7 @@ pub(crate) const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: "Stack",
         keys: &[
-            "ret", "del", "tab", "S-Tab", "@", "I @", "H @", "u", "C-r", "C-l", "Esc", "←→",
+            "ret", "del", "tab", "S-Tab", "@", "I @", "H @", "u", "C-r", "C-l", "Esc", "←→", "< >",
         ],
         new_page: false,
     },
