@@ -110,6 +110,23 @@ nine digits, because Calc multiplies by a rounded `1 / det`
 `0.0825688073394`). Add a new operation to `UNARY`, `BINARY`, `MATRIX`,
 or `exact_case` when you add its key.
 
+## Releasing
+
+The crate is `ecalc` on crates.io. The user publishes; do not run
+`cargo publish` without `--dry-run`.
+
+1. Bump the patch version in `Cargo.toml` with the first change after a
+   release, not on every commit. A lock-file update alone does not need one.
+2. Now and then, and before a release, run `cargo update`. It stays inside
+   the ranges in `Cargo.toml` (`num-bigint` stays at 0.4.8) and picks
+   versions that build on `rust-version` (1.89). Then run `cargo test`, the
+   reference tests above, and `cargo clippy --all-targets`, and commit
+   `Cargo.lock` on its own.
+3. Run `cargo publish --dry-run` on a clean tree. It packages and builds the
+   crate without uploading, warns about a yanked package in `Cargo.lock`
+   (fix it with `cargo update -p <name>`), and says when the version is
+   already on crates.io.
+
 ## Layout
 
 - `src/float.rs` — decimal floats (`BigInt` mantissa, base-10 exponent). Precision is significant digits, default 12. `+ - * /`, sqrt, exp, ln, sin/cos/tan, inverse trig.
