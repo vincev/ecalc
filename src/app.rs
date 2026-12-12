@@ -1025,6 +1025,7 @@ impl App {
                     'r' => Shift::Right,
                     'L' => Shift::ArithLeft,
                     'R' => Shift::ArithRight,
+                    _ if self.inverse => Shift::RotateRight,
                     _ => Shift::Rotate,
                 };
                 let counted = self.hyperbolic;
@@ -1972,6 +1973,10 @@ mod tests {
             ("_8 b w 16#81 b R", "-64"),
             ("8 b w 16#81 b t", "3"),
             ("8 b w 16#81 _3 H b t", "48"),
+            ("8 b w 16#81 I b t", "192"),
+            ("8 b w 16#81 3 H I b t", "48"),
+            ("8 b w 16#81 _3 H I b t", "12"),
+            ("8 b w 16#81 b t I b t", "129"),
             ("1 4 H b l", "16"),
             ("256 4 H b r", "16"),
             ("2.5 b l", "4"),
@@ -1983,6 +1988,7 @@ mod tests {
             ("2.5 1 b a", "bitwise operations need integers"),
             ("3M7 1 b a", "not for modulo forms"),
             ("0 b w 1 b t", "rotation needs a nonzero word size"),
+            ("0 b w 1 I b t", "rotation needs a nonzero word size"),
             ("0 b w 1 10000000 H b l", "overflow"),
             ("0 b w 1 8000000 H b l 400000 H b l", "overflow"),
         ] {

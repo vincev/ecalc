@@ -615,17 +615,29 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                 2 if w != 0 => {
                     let (key, f) = rng.pick(shifts);
                     let (x, cx) = shifted(rng);
-                    (format!("{size} {x} {key}"), format!("{f}({cx},1,{w})"))
+                    // `I b t` rotates the other way: Calc's `rot` by `-1`.
+                    if key == "b t" && rng.chance(0.5) {
+                        (format!("{size} {x} I b t"), format!("rot({cx},-1,{w})"))
+                    } else {
+                        (format!("{size} {x} {key}"), format!("{f}({cx},1,{w})"))
+                    }
                 }
                 _ => {
                     let (key, f) = rng.pick(if w == 0 { &shifts[..4] } else { shifts });
                     let n = if w == 0 { n.min(40) } else { n };
                     let (x, cx) = shifted(rng);
                     let (m, cm) = counted(rng, n);
-                    (
-                        format!("{size} {x} {m} H {key}"),
-                        format!("{f}({cx},{cm},{w})"),
-                    )
+                    if key == "b t" && rng.chance(0.5) {
+                        (
+                            format!("{size} {x} {m} H I b t"),
+                            format!("rot({cx},-({cm}),{w})"),
+                        )
+                    } else {
+                        (
+                            format!("{size} {x} {m} H {key}"),
+                            format!("{f}({cx},{cm},{w})"),
+                        )
+                    }
                 }
             };
             case(program, None, Some(calc))

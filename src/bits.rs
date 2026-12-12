@@ -157,6 +157,8 @@ pub(crate) enum Shift {
     ArithRight,
     /// `b t`, Calc's `rot`.
     Rotate,
+    /// `I b t`: `rot` the other way.
+    RotateRight,
 }
 
 /// A shift or rotation of `a` by `n` places.
@@ -168,6 +170,7 @@ pub(crate) fn shift(op: Shift, a: &Value, n: &Value, w: i64) -> Result<Value, Ca
         Shift::ArithLeft => ash(&a, count(n)?, w)?,
         Shift::ArithRight => ash(&a, -count(n)?, w)?,
         Shift::Rotate => rot(&a, &truncated(n)?, w)?,
+        Shift::RotateRight => rot(&a, &-truncated(n)?, w)?,
     };
     Ok(Value::from_int(r))
 }
