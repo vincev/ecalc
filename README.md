@@ -345,13 +345,29 @@ $ ec -e '1.000001 1000000 ^'
 2.71828046932
 ```
 
-**Bases.** Hex in, hex out, and a byte in binary:
+**Bases.** Hex in, hex out, a byte in binary, and any radix from 2 to 36
+with `d r`, which takes it from the stack:
 
 ```sh
 $ ec -e '16#FF 1 + d 6'
 16#100
 $ ec -e '255 d 2'
 2#11111111
+$ ec -e '255 3 d r'
+3#100110
+```
+
+**Bits.** The `b` keys work on the word size that `8 b w` sets (32 bits
+unless changed): and, or, xor, diff (and not), not, clip, shifts, and
+rotation, as in Calc.
+
+```sh
+$ ec -e '16#F0 16#3C b x d 6'
+16#CC
+$ ec -e '8 b w 16#81 b t d 2'
+2#11
+$ ec -e '_8 b w 16#81 b R'
+-64
 ```
 
 ## Supported operations
@@ -389,6 +405,8 @@ $ ec -e '255 d 2'
   astronomical unit.
 - Display and entry in any radix from 2 to 36, with two's complement for a
   chosen word size and grouped digits.
+- Bitwise and, or, xor, diff, and not, logical and arithmetic shifts,
+  rotation, and clipping, on the word size, as Calc's `b` keys.
 - Undo and redo of the stack and variables, and `C-l` to clear the stack.
 - A trail of every number typed and every result, with the command that
   made it. `t y` opens it: type to filter by command or digits, and Enter

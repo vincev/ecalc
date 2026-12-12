@@ -9,6 +9,7 @@
 
 use std::cell::Cell;
 
+use crate::bits::{Logic, Shift};
 use crate::consts;
 use crate::engine::{Engine, Status, VectorMode};
 use crate::error::{CalcError, EvalError};
@@ -83,7 +84,7 @@ enum Prefix {
     C,
     /// `d` display prefix: radix, leading zeros, digit grouping.
     D,
-    /// `b` binary prefix. Only `b w` (word size) is used.
+    /// `b` binary prefix: word size and the bitwise operations.
     B,
     /// `k` combinatorics prefix: gcd, lcm, extended gcd, modular inverse, prime test, prime factors.
     K,
@@ -114,8 +115,6 @@ enum VarOp {
 
 enum Pending {
     None,
-    Radix { digits: String, twos: bool },
-    Word(String),
     Var { op: VarOp, name: String },
 }
 
@@ -457,8 +456,6 @@ impl App {
     /// Text inside the prompt, without the `❯` prefix or the cursor.
     pub fn composer_text(&self) -> String {
         match &self.pending {
-            Pending::Radix { digits, .. } => format!("radix: {digits}"),
-            Pending::Word(digits) => format!("word: {digits}"),
             Pending::Var { op, name } => format!("{}: {name}", var_prompt(*op)),
             Pending::None => self.entry.as_str().to_string(),
         }
@@ -549,15 +546,14 @@ impl App {
         if self.quit {
             return;
         }
-        // `q` is a letter while a name is typed, and it cancels a radix or
-        // word-size prompt. List dialogs ignore it. A radix literal above 20
-        // can use it as a digit: `36#q` is 26. Ctrl-C still quits.
+        // `q` is a letter while a name is typed. List dialogs ignore it. A
+        // radix literal above 26 can use it as a digit: `36#q` is 26. Ctrl-C
+        // still quits.
         let naming = matches!(self.pending, Pending::Var { .. });
-        let numeric_pending = matches!(self.pending, Pending::Radix { .. } | Pending::Word(_));
         let radix_digit = self.entry.accepts('q', self.engine.mode().radix);
         let quit = match key {
             Key::Ctrl('c') | Key::Ctrl('C') => true,
-            Key::Char('q') => !radix_digit && !naming && !numeric_pending && !self.blocks_quit(),
+            Key::Char('q') => !radix_digit && !naming && !self.blocks_quit(),
             _ => false,
         };
         if quit {
@@ -567,10 +563,6 @@ impl App {
         let scroll_key = is_hscroll_key(key);
         if !scroll_key {
             self.hscroll = 0;
-        }
-        if numeric_pending && matches!(key, Key::Char('q')) {
-            self.cancel();
-            return;
         }
         if matches!(key, Key::Esc) {
             self.cancel();
@@ -919,49 +911,23 @@ impl App {
     }
 
     fn press_pending(&mut self, key: Key) {
-        if matches!(self.pending, Pending::Var { .. }) {
-            match key {
-                Key::Char(c) => self.push_var_char(c),
-                Key::Backspace => self.pop_pending(),
-                Key::Enter => self.finish_pending(),
-                _ => self.run(|engine| engine.show("type a name, then RET")),
-            }
-            return;
-        }
         match key {
-            Key::Char(c) => self.push_pending(c),
+            Key::Char(c) => self.push_var_char(c),
             Key::Backspace => self.pop_pending(),
             Key::Enter => self.finish_pending(),
-            _ => self.run(|engine| engine.show("type digits, then RET")),
+            _ => self.run(|engine| engine.show("type a name, then RET")),
         }
     }
 
     fn pending_text(&mut self) -> Option<&mut String> {
         match &mut self.pending {
-            Pending::Word(digits) | Pending::Radix { digits, .. } => Some(digits),
             Pending::Var { name, .. } => Some(name),
             Pending::None => None,
         }
     }
 
-    fn push_pending(&mut self, c: char) {
-        let word = matches!(self.pending, Pending::Word(_));
-        let Some(digits) = self.pending_text() else {
-            return;
-        };
-        if word && digits.is_empty() && matches!(c, '_' | '-' | '+') {
-            digits.push(c);
-            return;
-        }
-        if c.is_ascii_digit() && digits.len() < 6 {
-            digits.push(c);
-        }
-    }
-
     fn pop_pending(&mut self) {
-        let empty = self
-            .pending_text()
-            .is_none_or(|digits| digits.pop().is_none());
+        let empty = self.pending_text().is_none_or(|name| name.pop().is_none());
         if empty {
             self.pending = Pending::None;
         }
@@ -969,11 +935,6 @@ impl App {
 
     fn finish_pending(&mut self) {
         match std::mem::replace(&mut self.pending, Pending::None) {
-            Pending::Radix { digits, twos } => match digits.parse::<u32>() {
-                Ok(radix) => self.run(|engine| engine.set_radix(radix, twos)),
-                Err(_) => self.run(|engine| engine.fail(CalcError::BadRadix)),
-            },
-            Pending::Word(digits) => self.finish_word(&digits),
             Pending::Var { op, name } => self.apply_var(op, &name),
             Pending::None => {}
         }
@@ -1009,33 +970,6 @@ impl App {
             VarOp::Store { pop } => self.run(|engine| engine.store(name, pop)),
             VarOp::Recall => self.run(|engine| engine.recall(name)),
             VarOp::Unstore => self.run(|engine| engine.unstore(name)),
-        }
-    }
-
-    fn finish_word(&mut self, text: &str) {
-        if text.is_empty() {
-            let size = self.engine.mode().word_size;
-            self.run(|engine| engine.set_word_size(size));
-            return;
-        }
-        let (negative, digits) =
-            if let Some(rest) = text.strip_prefix('_').or_else(|| text.strip_prefix('-')) {
-                (true, rest)
-            } else if let Some(rest) = text.strip_prefix('+') {
-                (false, rest)
-            } else {
-                (false, text)
-            };
-        if digits.is_empty() {
-            self.run(|engine| engine.fail(CalcError::BadWordSize));
-            return;
-        }
-        match digits.parse::<i64>() {
-            Ok(size) => {
-                let size = if negative { -size } else { size };
-                self.run(|engine| engine.set_word_size(size));
-            }
-            Err(_) => self.run(|engine| engine.fail(CalcError::BadWordSize)),
         }
     }
 
@@ -1075,15 +1009,27 @@ impl App {
             (Prefix::D | Prefix::Od, '8') => self.run(|engine| engine.set_radix(8, twos)),
             (Prefix::D | Prefix::Od, '6') => self.run(|engine| engine.set_radix(16, twos)),
             (Prefix::D | Prefix::Od, '0') => self.run(|engine| engine.set_radix(10, twos)),
-            (Prefix::D | Prefix::Od, 'r') => {
-                self.pending = Pending::Radix {
-                    digits: String::new(),
-                    twos,
-                };
-            }
+            (Prefix::D | Prefix::Od, 'r') => self.run(|engine| engine.take_radix(twos)),
             (Prefix::D | Prefix::Od, 'z') => self.run(Engine::toggle_leading_zeros),
             (Prefix::D | Prefix::Od, 'g') => self.run(Engine::toggle_group_digits),
-            (Prefix::B, 'w') => self.pending = Pending::Word(String::new()),
+            (Prefix::B, 'w') => self.run(Engine::take_word_size),
+            (Prefix::B, 'a') => self.run(|engine| engine.bit_logic(Logic::And)),
+            (Prefix::B, 'o') => self.run(|engine| engine.bit_logic(Logic::Or)),
+            (Prefix::B, 'x') => self.run(|engine| engine.bit_logic(Logic::Xor)),
+            (Prefix::B, 'd') => self.run(|engine| engine.bit_logic(Logic::Diff)),
+            (Prefix::B, 'n') => self.run(Engine::bit_not),
+            (Prefix::B, 'c') => self.run(Engine::bit_clip),
+            (Prefix::B, 'l' | 'r' | 'L' | 'R' | 't') => {
+                let op = match c {
+                    'l' => Shift::Left,
+                    'r' => Shift::Right,
+                    'L' => Shift::ArithLeft,
+                    'R' => Shift::ArithRight,
+                    _ => Shift::Rotate,
+                };
+                let counted = self.hyperbolic;
+                self.run(|engine| engine.bit_shift(op, counted));
+            }
             (Prefix::K, 'g') => self.run(Engine::gcd),
             (Prefix::K, 'l') => self.run(Engine::lcm),
             (Prefix::K, 'E') => self.run(Engine::egcd),
@@ -1529,10 +1475,9 @@ impl App {
         }
     }
 
-    /// A prompt word such as `16` after `d r`, or `name` after `s s`.
+    /// A prompt word such as `name` after `s s`.
     fn pending_answer_ready(&self) -> bool {
         match &self.pending {
-            Pending::Word(text) | Pending::Radix { digits: text, .. } => !text.is_empty(),
             Pending::Var { name, .. } => !name.is_empty(),
             Pending::None => false,
         }
@@ -1541,8 +1486,6 @@ impl App {
     fn incomplete_prompt(&self) -> Option<&'static str> {
         match &self.pending {
             Pending::None => None,
-            Pending::Radix { .. } => Some("radix needs a number"),
-            Pending::Word(_) => Some("word size needs a number"),
             Pending::Var { .. } => Some("variable needs a name"),
         }
     }
@@ -2009,6 +1952,49 @@ mod tests {
     }
 
     #[test]
+    fn bitwise_keys_follow_calc() {
+        // Each checked against Calc's and, or, xor, diff, not, clip, lsh,
+        // rsh, ash, rash, and rot with the word size as the last argument.
+        for (program, want) in [
+            ("12 10 b a", "8"),
+            ("12 10 b o", "14"),
+            ("16#F0 16#3C b x d 6", "16#CC"),
+            ("12 10 b d", "4"),
+            ("0 b n", "4294967295"),
+            ("_1 12 b a", "12"),
+            ("_8 b w 0 b n", "-1"),
+            ("0 b w _5 b n", "4"),
+            ("8 b w 300 b c", "44"),
+            ("_8 b w 255 b c", "-1"),
+            ("8 b w 16#81 b l", "2"),
+            ("8 b w 16#81 b r", "64"),
+            ("8 b w 16#81 b R", "192"),
+            ("_8 b w 16#81 b R", "-64"),
+            ("8 b w 16#81 b t", "3"),
+            ("8 b w 16#81 _3 H b t", "48"),
+            ("1 4 H b l", "16"),
+            ("256 4 H b r", "16"),
+            ("2.5 b l", "4"),
+            ("[1, 2, 3] 1 b o", "[1, 3, 3]"),
+        ] {
+            assert_eq!(eval(program).as_deref(), Ok(want), "{program}");
+        }
+        for (program, message) in [
+            ("2.5 1 b a", "bitwise operations need integers"),
+            ("3M7 1 b a", "not for modulo forms"),
+            ("0 b w 1 b t", "rotation needs a nonzero word size"),
+            ("0 b w 1 10000000 H b l", "overflow"),
+            ("0 b w 1 8000000 H b l 400000 H b l", "overflow"),
+        ] {
+            let mut app = App::new();
+            for word in program.split_whitespace() {
+                let _ = app.run_word(word);
+            }
+            assert_eq!(app.engine().message(), message, "{program}");
+        }
+    }
+
+    #[test]
     fn ceiling_round_and_truncate_follow_calc() {
         let top = |keys: &str| {
             let mut app = App::new();
@@ -2187,19 +2173,7 @@ mod tests {
     }
 
     #[test]
-    fn q_cancels_numeric_prompts() {
-        let mut app = App::new();
-        app.keys("dr16");
-        app.press(Key::Char('q'));
-        assert!(!app.should_quit());
-        assert_eq!(app.engine().mode().radix, 10);
-
-        let mut app = App::new();
-        app.keys("bw8");
-        app.press(Key::Char('q'));
-        assert!(!app.should_quit());
-        assert_eq!(app.engine().mode().word_size, 32);
-
+    fn q_is_a_letter_in_names() {
         let mut app = App::new();
         app.keys("5\nssq\n");
         assert!(!app.should_quit());
@@ -3420,17 +3394,33 @@ mod tests {
         assert_eq!(top("255\nd8"), "8#377");
         assert_eq!(top("10\nd2"), "2#1010");
         assert_eq!(top("255\nd6d0"), "255");
-        assert_eq!(top("255\ndr16\n"), "16#FF");
+        assert_eq!(top("255\n16dr"), "16#FF");
         assert_eq!(top("d6#ff\n"), "16#FF");
         assert_eq!(top("d6#A\n#5\n+"), "16#F");
         assert_eq!(top("2\n100^d6"), format!("16#1{}", "0".repeat(25)));
 
+        for (keys, message) in [
+            ("1\ndr", "radix must be from 2 to 36"),
+            ("37\ndr", "radix must be from 2 to 36"),
+            ("2.5\ndr", "radix needs an integer"),
+            ("dr", "too few arguments"),
+        ] {
+            let mut app = App::new();
+            app.keys(keys);
+            assert_eq!(app.engine().message(), message, "{keys}");
+            assert_eq!(app.engine().mode().radix, 10, "{keys}");
+            assert_eq!(
+                app.engine().stack().len(),
+                usize::from(keys != "dr"),
+                "{keys}"
+            );
+        }
         let mut app = App::new();
-        app.keys("dr1\n");
-        assert_eq!(app.engine().mode().radix, 10);
-        assert!(app.engine().is_error());
-        app.keys("dr\n");
-        assert!(app.engine().is_error());
+        app.keys("255\n3\nOdr");
+        assert_eq!(app.top_string().as_deref(), Some("3#100110"));
+        assert!(app.engine().mode().twos_complement);
+        app.keys("u");
+        assert_eq!(app.engine().stack().len(), 2);
 
         app.keys("d6");
         assert!(mode_text(&app).contains("hex"));
@@ -3439,12 +3429,12 @@ mod tests {
         assert!(mode_text(&app).contains("zeros"));
 
         let mut app = App::new();
-        app.keys("1\nbw8\nd2dz");
+        app.keys("1\n8bwd2dz");
         assert_eq!(app.engine().mode().word_size, 8);
         assert_eq!(app.top_string().as_deref(), Some("2#00000001"));
 
         let mut app = App::new();
-        app.keys("3n\nbw8\nOd6");
+        app.keys("3n\n8bwOd6");
         assert_eq!(app.top_string().as_deref(), Some("16##FD"));
         assert!(mode_text(&app).contains("twos"));
         assert!(mode_text(&app).contains("w 8"));
@@ -3453,9 +3443,9 @@ mod tests {
         assert!(!app.engine().mode().twos_complement);
 
         let mut app = App::new();
-        app.keys("200\nbw8\nOd6");
+        app.keys("200\n8bwOd6");
         assert_eq!(app.top_string().as_deref(), Some("16#C8"));
-        app.keys("bw_8\n");
+        app.keys("8nbw");
         assert_eq!(app.engine().mode().word_size, -8);
         assert_eq!(app.top_string().as_deref(), Some("16#C8"));
 
@@ -3495,8 +3485,24 @@ mod tests {
         assert_eq!(app.top_string().as_deref(), Some("2#10"));
 
         let mut app = App::new();
-        app.keys("bw\n");
-        assert_eq!(app.engine().mode().word_size, 32);
+        app.keys("16\nbw");
+        assert_eq!(app.engine().mode().word_size, 16);
+        assert_eq!(app.engine().message(), "word size 16");
+        assert!(app.engine().stack().is_empty());
+        app.keys("u");
+        assert_eq!(app.top_string().as_deref(), Some("16"));
+        for (keys, message) in [
+            ("bw", "too few arguments"),
+            ("2.5\nbw", "word size needs an integer"),
+            ("10001\nbw", "word size must be from -10000 to 10000"),
+        ] {
+            let mut app = App::new();
+            app.keys(keys);
+            assert_eq!(app.engine().message(), message, "{keys}");
+            assert_eq!(app.engine().mode().word_size, 32, "{keys}");
+        }
+        let mut app = App::new();
+        app.keys("8\nbw32\nbw");
         assert_eq!(app.engine().message(), "word size 32");
         app.keys("16##FD\n");
         assert_eq!(app.top_string().as_deref(), Some("253"));
@@ -3986,8 +3992,8 @@ mod tests {
         assert_eq!(eval("mf 8 6 /").as_deref(), Ok("4:3"));
         assert_eq!(eval("4.2e10 d g").as_deref(), Ok("42,000,000,000."));
         assert_eq!(eval("10 3 \\").as_deref(), Ok("3"));
-        assert_eq!(eval("3 n b w 8 O d 6").as_deref(), Ok("16##FD"));
-        assert_eq!(eval("255 d r 16").as_deref(), Ok("16#FF"));
+        assert_eq!(eval("3 n 8 b w O d 6").as_deref(), Ok("16##FD"));
+        assert_eq!(eval("255 16 d r").as_deref(), Ok("16#FF"));
         assert_eq!(eval("5 k p").as_deref(), Ok("1"));
         assert_eq!(eval("7 k p").as_deref(), Ok("1"));
         assert_eq!(eval("8 k p").as_deref(), Ok("0"));
@@ -4081,20 +4087,6 @@ mod tests {
             (
                 EvalError::Calc(CalcError::Domain("precision needs an integer")),
                 "precision needs an integer".to_string()
-            )
-        );
-        assert_eq!(
-            shown("d r"),
-            (
-                EvalError::Prompt("radix needs a number"),
-                "radix needs a number".to_string()
-            )
-        );
-        assert_eq!(
-            shown("b w"),
-            (
-                EvalError::Prompt("word size needs a number"),
-                "word size needs a number".to_string()
             )
         );
         assert_eq!(

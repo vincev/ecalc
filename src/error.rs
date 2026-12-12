@@ -42,7 +42,7 @@ pub enum EvalError {
     Trail,
     /// An open list was left without a choice. The text is the message.
     NeedChoice(&'static str),
-    /// A prompt such as radix or word size was left unfinished.
+    /// A variable-name prompt (`s s`, `s t`, `s r`, `s u`) was left unfinished.
     Prompt(&'static str),
     /// A list note, or another message that is not a [`CalcError`].
     Note(String),

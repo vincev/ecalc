@@ -4,6 +4,7 @@
 //! rectangular complex values built from those.
 
 pub mod app;
+mod bits;
 mod comb;
 mod consts;
 mod cplx;

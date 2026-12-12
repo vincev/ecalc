@@ -19,6 +19,7 @@
 //! functions in `vector.rs` and `matrix.rs`. `V M` makes those go element by
 //! element too, and `V R` folds a binary operation over the top vector.
 
+use crate::bits;
 use crate::comb;
 use crate::error::CalcError;
 use crate::float::{MAX_PRECISION, MIN_PRECISION};
@@ -450,6 +451,32 @@ impl Engine {
                 value::modulo(a, b, mode)?,
             ]))
         });
+    }
+
+    /// `b a`, `b o`, `b x`, `b d`: bitwise logic, clipped to the word size.
+    pub(crate) fn bit_logic(&mut self, op: bits::Logic) {
+        self.binop(|a, b, mode| bits::logic(op, a, b, mode.word_size));
+    }
+
+    /// `b n`: the bits of the word flipped.
+    pub(crate) fn bit_not(&mut self) {
+        self.unary(|a, mode| bits::not(a, mode.word_size));
+    }
+
+    /// `b c`: the top clipped to the word size.
+    pub(crate) fn bit_clip(&mut self) {
+        self.unary(|a, mode| bits::clip_value(a, mode.word_size));
+    }
+
+    /// `b l`, `b r`, `b L`, `b R`, `b t` by one place, or with `H` by the
+    /// count on top.
+    pub(crate) fn bit_shift(&mut self, op: bits::Shift, counted: bool) {
+        if counted {
+            self.binop(|a, n, mode| bits::shift(op, a, n, mode.word_size));
+        } else {
+            let one = Value::from_int(1);
+            self.unary(|a, mode| bits::shift(op, a, &one, mode.word_size));
+        }
     }
 
     pub fn gcd(&mut self) {
@@ -1044,29 +1071,50 @@ impl Engine {
         self.unary(value::to_fraction);
     }
 
-    /// Pop an exact integer and use it as the working precision.
-    /// A rejected value stays on the stack. Undo puts the number back and
-    /// leaves the precision, because a mode change is not saved.
-    pub fn take_precision(&mut self) {
+    /// Pop the integer on top for a mode setting, as `p`, `d r`, and `b w`
+    /// do. A value that is not an integer, or that `ok` rejects, stays on
+    /// the stack with an error. Undo puts the number back and leaves the
+    /// mode, because a mode change is not saved.
+    fn take_mode_int<T>(
+        &mut self,
+        needs: &'static str,
+        bad: CalcError,
+        ok: impl Fn(&T) -> bool,
+    ) -> Option<T>
+    where
+        T: for<'a> TryFrom<&'a BigInt>,
+    {
         let Some(top) = self.stack.last() else {
             self.fail(CalcError::StackUnderflow);
-            return;
+            return None;
         };
         let Some(n) = value::exact_int(top) else {
-            self.fail(CalcError::Domain("precision needs an integer"));
-            return;
+            self.fail(CalcError::Domain(needs));
+            return None;
         };
-        let Ok(prec) = u32::try_from(&n) else {
-            self.fail(CalcError::BadPrecision);
-            return;
-        };
-        if !(MIN_PRECISION..=MAX_PRECISION).contains(&prec) {
-            self.fail(CalcError::BadPrecision);
-            return;
+        match T::try_from(&n) {
+            Ok(v) if ok(&v) => {
+                self.checkpoint();
+                self.stack.pop();
+                Some(v)
+            }
+            _ => {
+                self.fail(bad);
+                None
+            }
         }
-        self.checkpoint();
-        self.stack.pop();
-        self.set_precision(prec);
+    }
+
+    /// `p`: pop the working precision.
+    pub fn take_precision(&mut self) {
+        let range = MIN_PRECISION..=MAX_PRECISION;
+        if let Some(prec) =
+            self.take_mode_int("precision needs an integer", CalcError::BadPrecision, |p| {
+                range.contains(p)
+            })
+        {
+            self.set_precision(prec);
+        }
     }
 
     pub fn set_precision(&mut self, prec: u32) {
@@ -1095,6 +1143,18 @@ impl Engine {
         } else {
             "float mode"
         });
+    }
+
+    /// `d r`: pop the radix, as `p` pops the precision. `twos` is `O d r`.
+    pub fn take_radix(&mut self, twos: bool) {
+        let range = MIN_RADIX..=MAX_RADIX;
+        if let Some(radix) =
+            self.take_mode_int("radix needs an integer", CalcError::BadRadix, |r| {
+                range.contains(r)
+            })
+        {
+            self.set_radix(radix, twos);
+        }
     }
 
     /// `twos` is Calc's `O` prefix: two's complement for the radix being set.
@@ -1137,7 +1197,19 @@ impl Engine {
         });
     }
 
-    pub fn set_word_size(&mut self, size: i64) {
+    /// `b w`: pop the word size, as `p` pops the precision.
+    pub fn take_word_size(&mut self) {
+        let range = MIN_WORD_SIZE..=MAX_WORD_SIZE;
+        if let Some(size) =
+            self.take_mode_int("word size needs an integer", CalcError::BadWordSize, |w| {
+                range.contains(w)
+            })
+        {
+            self.set_word_size(size);
+        }
+    }
+
+    fn set_word_size(&mut self, size: i64) {
         if !(MIN_WORD_SIZE..=MAX_WORD_SIZE).contains(&size) {
             self.fail(CalcError::BadWordSize);
             return;

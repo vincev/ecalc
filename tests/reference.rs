@@ -246,6 +246,7 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
         "rdivrem",
         "chinese",
         "vsort",
+        "bits",
         "inverse",
         "modpow",
         "floor",
@@ -538,6 +539,96 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                 None,
                 Some(format!("{function}([{}])", calc.join(", "))),
             )
+        }
+        // The `b` keys against Calc's `and`, `or`, `xor`, `diff`, `not`,
+        // `clip`, `lsh`, `rsh`, `ash`, `rash`, and `rot`, with the word size
+        // passed to Calc as the last argument. Negative sizes and `0` are in.
+        "bits" => {
+            let w = rng.pick(&[8i128, 16, 32, 64, 100, -8, -16, -32, -64, 0]);
+            let a = any_integer(rng);
+            let b = any_integer(rng);
+            // Counts at the edge of the word, `±w` and one either side, have
+            // their own rules, so they come up often.
+            let n = if rng.chance(0.5) {
+                rng.range(-70, 70)
+            } else {
+                w.abs() * rng.pick(&[-1, 1]) + rng.range(-1, 1)
+            };
+            const OPS: &[(&str, &str)] = &[
+                ("b a", "and"),
+                ("b o", "or"),
+                ("b x", "xor"),
+                ("b d", "diff"),
+            ];
+            const SHIFTS: &[(&str, &str)] = &[
+                ("b l", "lsh"),
+                ("b r", "rsh"),
+                ("b L", "ash"),
+                ("b R", "rash"),
+                ("b t", "rot"),
+            ];
+            let (ops, shifts) = (OPS, SHIFTS);
+            let size = format!("{} b w", keys(w));
+            // A decimal with one digit after the point, as the keys type it
+            // and as Calc reads it.
+            let decimal = |n: i128, tenth: i128| {
+                let sign = if n < 0 { "-" } else { "" };
+                let text = format!("{}.{tenth}", n.abs());
+                (
+                    format!("{}{text}", sign.replace('-', "_")),
+                    format!("{sign}{text}"),
+                )
+            };
+            // The shifts and `b t` truncate a fraction or a float first, as
+            // Calc's `math-trunc`, the value and the count both.
+            let shifted = |rng: &mut Rng| match rng.range(0, 4) {
+                0 => {
+                    let d = rng.range(2, 9);
+                    (format!("{}:{d}", keys(a)), format!("{a}:{d}"))
+                }
+                1 => decimal(rng.range(-1_000_000_000, 1_000_000_000), rng.range(1, 9)),
+                _ => (keys(a), a.to_string()),
+            };
+            let counted = |rng: &mut Rng, n: i128| match rng.range(0, 7) {
+                0 => decimal(n, rng.range(1, 9)),
+                1 => {
+                    let d = rng.range(2, 4);
+                    (
+                        format!("{}:{d}", keys(n * d + 1)),
+                        format!("{}:{d}", n * d + 1),
+                    )
+                }
+                _ => (keys(n), n.to_string()),
+            };
+            let (program, calc) = match rng.range(0, 4) {
+                0 => {
+                    let (key, f) = rng.pick(ops);
+                    (
+                        format!("{size} {} {} {key}", keys(a), keys(b)),
+                        format!("{f}({a},{b},{w})"),
+                    )
+                }
+                1 => {
+                    let (key, f) = rng.pick(&[("b n", "not"), ("b c", "clip")]);
+                    (format!("{size} {} {key}", keys(a)), format!("{f}({a},{w})"))
+                }
+                2 if w != 0 => {
+                    let (key, f) = rng.pick(shifts);
+                    let (x, cx) = shifted(rng);
+                    (format!("{size} {x} {key}"), format!("{f}({cx},1,{w})"))
+                }
+                _ => {
+                    let (key, f) = rng.pick(if w == 0 { &shifts[..4] } else { shifts });
+                    let n = if w == 0 { n.min(40) } else { n };
+                    let (x, cx) = shifted(rng);
+                    let (m, cm) = counted(rng, n);
+                    (
+                        format!("{size} {x} {m} H {key}"),
+                        format!("{f}({cx},{cm},{w})"),
+                    )
+                }
+            };
+            case(program, None, Some(calc))
         }
         "ridiv" | "rmod" => {
             let ((a, b), (c, d)) = (fraction(rng), fraction(rng));
