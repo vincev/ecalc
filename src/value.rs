@@ -37,8 +37,12 @@ pub struct Mode {
     pub twos_complement: bool,
     /// Separate displayed integer digits with commas. The fractional part stays plain.
     pub group_digits: bool,
-    /// Binary word width. The sign is stored, and display uses the absolute
-    /// value. There are no bitwise operations yet. `0` means no fixed width.
+    /// `n d f`: decimal floats with `n` digits after the point, as Calc's
+    /// `(fix n)`. `None` is Calc's normal format (`d n`).
+    pub fix: Option<i32>,
+    /// Binary word width for the `b` keys, leading zeros, and two's
+    /// complement. The sign is stored, and display uses the absolute value.
+    /// `0` means no fixed width.
     pub word_size: i64,
 }
 
@@ -52,6 +56,7 @@ impl Default for Mode {
             leading_zeros: false,
             twos_complement: false,
             group_digits: false,
+            fix: None,
             word_size: 32,
         }
     }

@@ -345,6 +345,16 @@ $ ec -e '1.000001 1000000 ^'
 2.71828046932
 ```
 
+`d f` fixes the digits after the point, as Calc's fixed format, and `d n`
+goes back:
+
+```sh
+$ ec -e '0.01 100 /'
+1e-4
+$ ec -e '5 d f 0.01 100 /'
+0.00010
+```
+
 **Bases.** Hex in, hex out, a byte in binary, and any radix from 2 to 36
 with `d r`, which takes it from the stack:
 
@@ -404,7 +414,8 @@ $ ec -e '_8 b w 16#81 b R'
 - The HP 35s physics constants, plus Earth, the Moon, the Sun, and the
   astronomical unit.
 - Display and entry in any radix from 2 to 36, with two's complement for a
-  chosen word size and grouped digits.
+  chosen word size and grouped digits, and floats with a fixed number of
+  digits after the point (`d f`).
 - Bitwise and, or, xor, diff, and not, logical and arithmetic shifts,
   rotation, and clipping, on the word size, as Calc's `b` keys.
 - Undo and redo of the stack and variables, and `C-l` to clear the stack.

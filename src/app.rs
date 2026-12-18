@@ -495,6 +495,9 @@ impl App {
         if mode.group_digits {
             parts.push("group".to_string());
         }
+        if let Some(figs) = mode.fix {
+            parts.push(format!("fix {figs}"));
+        }
         if self.inverse {
             parts.push("inv".to_string());
         }
@@ -1012,6 +1015,8 @@ impl App {
             (Prefix::D | Prefix::Od, 'r') => self.run(|engine| engine.take_radix(twos)),
             (Prefix::D | Prefix::Od, 'z') => self.run(Engine::toggle_leading_zeros),
             (Prefix::D | Prefix::Od, 'g') => self.run(Engine::toggle_group_digits),
+            (Prefix::D, 'f') => self.run(Engine::take_fix),
+            (Prefix::D, 'n') => self.run(Engine::set_normal),
             (Prefix::B, 'w') => self.run(Engine::take_word_size),
             (Prefix::B, 'a') => self.run(|engine| engine.bit_logic(Logic::And)),
             (Prefix::B, 'o') => self.run(|engine| engine.bit_logic(Logic::Or)),
@@ -1950,6 +1955,52 @@ mod tests {
         let mut app = App::new();
         app.keys("3M7 2H\\");
         assert_eq!(app.engine().message(), "not for modulo forms");
+    }
+
+    #[test]
+    fn fix_notation_follows_calc() {
+        // Each checked against Calc's math-format-value with (fix n).
+        for (program, want) in [
+            ("5 d f 0.01 100 /", "0.00010"),
+            ("2 d f 0.125", "0.13"),
+            ("0 d f 2.5", "3."),
+            ("0 d f _2.5", "-3."),
+            ("2 d f 123.456", "123.46"),
+            ("2 d f 0.995", "1.00"),
+            ("3 d f 0.0000099999", "1.000e-5"),
+            ("2 d f 1.2345678e-10", "1.2e-10"),
+            ("0 d f 0.4", "4e-1"),
+            ("_3 d f 0.0004", "0.000"),
+            ("_3 d f _0.000001", "-0.000"),
+            ("0 d f 1e20", "100000000000000000000."),
+            ("5 d f 0.", "0.00000"),
+            ("2 d f [0.5, 1e-7, 3, 3:4]", "[0.50, 1e-7, 3, 3:4]"),
+            ("2 d f (0.001, _2.555)", "(1e-3, -2.56)"),
+            ("2 d f d g 1234567.891", "1,234,567.89"),
+            ("2 d f d n 0.125", "0.125"),
+            ("0 d f 1e20000", "1e20000"),
+        ] {
+            assert_eq!(eval(program).as_deref(), Ok(want), "{program}");
+        }
+        for (keys, message) in [
+            ("df", "too few arguments"),
+            ("2.5\ndf", "fix needs an integer"),
+            ("1001\ndf", "fix digits must be from -1000 to 1000"),
+        ] {
+            let mut app = App::new();
+            app.keys(keys);
+            assert_eq!(app.engine().message(), message, "{keys}");
+            assert_eq!(app.engine().mode().fix, None, "{keys}");
+        }
+        let mut app = App::new();
+        app.keys("3\ndf");
+        assert_eq!(app.engine().mode().fix, Some(3));
+        assert_eq!(app.engine().message(), "fix 3");
+        assert!(mode_text(&app).contains("fix 3"));
+        app.keys("u");
+        assert_eq!(app.top_string().as_deref(), Some("3"));
+        app.keys("dn");
+        assert_eq!(app.engine().mode().fix, None);
     }
 
     #[test]

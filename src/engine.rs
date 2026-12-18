@@ -33,6 +33,9 @@ use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{BTreeMap, VecDeque};
 
+/// The largest `n` of `n d f`, as the largest precision.
+const MAX_FIX_DIGITS: i32 = 1000;
+
 /// What the prompt's message slot is showing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -1185,6 +1188,26 @@ impl Engine {
         } else {
             "no leading zeros"
         });
+    }
+
+    /// `d f`: pop the digits after the point, as `p` pops the precision.
+    /// A negative count always writes that many places, as in Calc.
+    pub fn take_fix(&mut self) {
+        let range = -MAX_FIX_DIGITS..=MAX_FIX_DIGITS;
+        if let Some(figs) = self.take_mode_int(
+            "fix needs an integer",
+            CalcError::Domain("fix digits must be from -1000 to 1000"),
+            |n| range.contains(n),
+        ) {
+            self.mode.fix = Some(figs);
+            self.note(format!("fix {figs}"));
+        }
+    }
+
+    /// `d n`: Calc's normal float format again.
+    pub fn set_normal(&mut self) {
+        self.mode.fix = None;
+        self.note("normal notation");
     }
 
     /// `d g`. Integer digits are clumped; the fractional part stays plain.

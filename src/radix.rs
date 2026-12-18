@@ -48,7 +48,10 @@ pub(crate) fn format_value(value: &Value, mode: &Mode) -> String {
 fn format_real(real: &Real, mode: &Mode) -> String {
     let text = match real {
         // Decimal notation follows `p`, not the digits stored on the float.
-        Real::Float(f) if mode.radix == 10 => f.format_decimal(mode.prec),
+        Real::Float(f) if mode.radix == 10 => match mode.fix {
+            Some(figs) => float::format_fix(f, figs),
+            None => f.format_decimal(mode.prec),
+        },
         Real::Int(_) | Real::Rat(_) if mode.radix == 10 && !mode.leading_zeros => real.to_string(),
         Real::Int(n) => format_int(n, mode),
         Real::Rat(r) if mode.radix == 10 => Real::Rat(r.clone()).to_string(),

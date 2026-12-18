@@ -844,6 +844,78 @@ impl DecFloat {
     }
 }
 
+/// Fixed notation, Calc's `(fix n)` float format (`n d f`).
+///
+/// A value of at least about `10^-n` is written with exactly `n` digits after
+/// the point, rounded half away from zero (`0.125` is `0.13` at 2). A smaller
+/// one would read as zero, so it is written in scientific notation rounded to
+/// `n` significant digits, trailing zeros kept (`0.0000099999` is `1.000e-5`
+/// at 3). A negative `n` always writes `|n|` places, so `0.0004` is `0.000`
+/// at -3. A value past `10^MAX_FIX_ORDER` stays scientific, where Calc would
+/// write every digit.
+pub(crate) fn format_fix(f: &DecFloat, figs: i32) -> String {
+    let forced = figs < 0;
+    let figs = i64::from(figs.unsigned_abs());
+    if f.is_zero() {
+        return fixed_places(&BigInt::zero(), figs);
+    }
+    let neg = if f.is_negative() { "-" } else { "" };
+    let (mut mant, mut exp) = (f.mantissa.abs(), f.exponent);
+    while (&mant % 10u32).is_zero() {
+        mant /= 10u32;
+        exp += 1;
+    }
+    let digits = digit_count(&mant) as i64;
+    let order = exp + digits - 1;
+    if order < MAX_FIX_ORDER && (forced || exp + digits > -figs) {
+        let scaled = shift_rounding(&mant, exp + figs, digits);
+        return format!("{neg}{}", fixed_places(&scaled, figs));
+    }
+    if figs > 0 && digits > figs {
+        mant = shift_rounding(&mant, figs - digits, digits);
+        exp += digits - figs;
+    }
+    let text = mant.to_str_radix(10);
+    let order = exp + text.len() as i64 - 1;
+    let body = if text.len() > 1 {
+        format!("{}.{}", &text[..1], &text[1..])
+    } else {
+        text
+    };
+    format!("{neg}{body}e{order}")
+}
+
+/// Past this order a fixed float stays scientific: it would be that many
+/// digits long.
+const MAX_FIX_ORDER: i64 = 10_000;
+
+/// `m * 10^shift`, rounded half away from zero when `shift` is negative.
+/// `digits` is the length of `m`, so a shift far past it is `0` at once.
+fn shift_rounding(m: &BigInt, shift: i64, digits: i64) -> BigInt {
+    if shift >= 0 {
+        return m * pow10(shift as u32);
+    }
+    let k = -shift;
+    if k > digits {
+        return BigInt::zero();
+    }
+    let unit = pow10(k as u32);
+    let (q, r) = m.div_rem(&unit);
+    if r * 2u32 >= unit { q + 1u32 } else { q }
+}
+
+/// The integer `n` read with `figs` digits after the point: `5` at 3 is
+/// `0.005`, and at 0 it is `5.`.
+fn fixed_places(n: &BigInt, figs: i64) -> String {
+    let mut text = n.to_str_radix(10);
+    let figs = figs as usize;
+    if text.len() <= figs {
+        text = format!("{}{text}", "0".repeat(figs + 1 - text.len()));
+    }
+    let split = text.len() - figs;
+    format!("{}.{}", &text[..split], &text[split..])
+}
+
 /// Scientific notation when `order` is at least `prec`, or at most -3.
 pub(crate) fn uses_scientific(order: i64, prec: u32) -> bool {
     let prec = i64::from(prec.max(1));

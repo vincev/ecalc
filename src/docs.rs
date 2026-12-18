@@ -1082,6 +1082,24 @@ const BINDINGS: &[Binding] = &[
         catalog: true,
     },
     Binding {
+        keys: "d f",
+        name: "fix",
+        summary: "fixed digits after the point",
+        body: "d f pops a count and shows floats with that many digits after the point, as Calc's fix format: 5 d f shows 0.01 100 / as 0.00010. A value too small to show that way is written as 1.23e-5, rounded to that many digits. A negative count always writes the places, so 0.0004 is 0.000 after _3 d f. Integers and fractions are unchanged. It is display only; d n goes back. Undo puts the number back and leaves the format.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "d n",
+        name: "normal",
+        summary: "normal float display",
+        body: "d n goes back to the normal float display after d f: a float is written in full while it fits the precision, and in scientific notation otherwise.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
         keys: "d g",
         name: "group",
         summary: "commas in integers",
@@ -1513,7 +1531,7 @@ pub(crate) const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: "Display",
         keys: &[
-            "d 2", "d 8", "d 6", "d 0", "d r", "d z", "d g", "b w", "O d",
+            "d 2", "d 8", "d 6", "d 0", "d r", "d z", "d g", "d f", "d n", "b w", "O d",
         ],
         new_page: false,
     },
