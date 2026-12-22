@@ -281,6 +281,15 @@ const BINDINGS: &[Binding] = &[
         catalog: true,
     },
     Binding {
+        keys: "v r",
+        name: "element",
+        summary: "element n of a vector",
+        body: "v r takes a vector and a position n on top and gives element n, counting from 1, as Calc's mrow: [5, 6, 7] 2 v r is 6, and of a matrix it is row n. A vector of positions picks several: [5, 6, 7] [1, 3] v r is [5, 7]. With the log table, 10M47 46 v b V U * V G 22 v r is 11, the log of 22 to base 10 modulo 47. A position past the end is index out of range.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
         keys: "v f",
         name: "find",
         summary: "position of a value",
@@ -1572,8 +1581,8 @@ pub(crate) const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: "Vectors",
         keys: &[
-            "[ ]", "v p", "v u", "v x", "v b", "v l", "v f", "V S", "I V S", "V +", "V G", "I V G",
-            "V H", "V M", "V R", "V U",
+            "[ ]", "v p", "v u", "v x", "v b", "v l", "v r", "v f", "V S", "I V S", "V +", "V G",
+            "I V G", "V H", "V M", "V R", "V U",
         ],
         new_page: false,
     },

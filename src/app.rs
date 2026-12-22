@@ -1109,6 +1109,7 @@ impl App {
             (Prefix::V, 'D') => self.run(Engine::determinant),
             (Prefix::V, '+') => self.run(Engine::rdup),
             (Prefix::V, 'f') => self.run(Engine::find),
+            (Prefix::V, 'r') => self.run(Engine::element),
             (Prefix::V, 'S') => {
                 if self.inverse {
                     self.run(Engine::rsort);
@@ -1926,8 +1927,8 @@ mod tests {
     }
 
     #[test]
-    fn grade_histogram_build_and_accumulate_follow_calc() {
-        // Each checked against Calc's grade, rgrade, histogram, cvec, and accum.
+    fn grade_histogram_build_accumulate_and_element_follow_calc() {
+        // Each checked against Calc's grade, rgrade, histogram, cvec, accum, and mrow.
         for (program, want) in [
             ("[3,1,2,1] V G", "[2, 4, 3, 1]"),
             ("[3,1,2,1] I V G", "[1, 3, 4, 2]"),
@@ -1949,6 +1950,13 @@ mod tests {
                 "[3 mod 7, 2 mod 7, 6 mod 7, 4 mod 7, 5 mod 7, 1 mod 7]",
             ),
             ("3M7 6 v b V U * V G", "[6, 2, 1, 4, 5, 3]"),
+            ("[5,6,7] 2 v r", "6"),
+            ("[5,6,7] 2. v r", "6"),
+            ("[[1,2],[3,4]] 2 v r", "[3, 4]"),
+            ("[5,6,7] [1,3] v r", "[5, 7]"),
+            ("[5,6,7] [[1],[2,3]] v r", "[[5], [6, 7]]"),
+            ("[5,6,7] [] v r", "[]"),
+            ("10M47 46 v b V U * V G 22 v r", "11"),
         ] {
             assert_eq!(eval(program).as_deref(), Ok(want), "{program}");
         }
@@ -1958,6 +1966,9 @@ mod tests {
             ("[]VU+", "V U of an empty vector"),
             ("5VU+", "V U needs a vector"),
             ("[1,2]VUS", "V U needs a binary operation"),
+            ("[5,6,7]\n4vr", "index out of range"),
+            ("[5,6,7]\n0vr", "v r needs a position from 1"),
+            ("5\n1vr", "v r needs a vector"),
         ] {
             let mut app = App::new();
             app.keys(keys);

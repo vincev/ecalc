@@ -74,7 +74,7 @@ is the length.
 `V S` sorts a vector, `I V S` sorts it largest first, and `V +` sorts it
 and keeps each value once (`16 k f V +` is `[2]`). `v f` finds the position
 of a value (`[5, 7, 9, 7] 7 v f` is `2`, and `0` when it is not there).
-`V G` gives the positions in sorted order, `V H` counts values in bins
+`v r` picks element `n` (`[5, 6, 7] 2 v r` is `6`). `V G` gives the positions in sorted order, `V H` counts values in bins
 (`[1, 2.5, 2, 7] 5 V H` is `[0, 1, 2, 0, 0]`), `v b` builds `n` copies of a
 value, and `V U` is `V R` keeping every step (`[1, 2, 3, 4] V U +` is
 `[1, 3, 6, 10]`).
@@ -254,9 +254,11 @@ $ ec -e '10M47 11 ^'
 
 `v b` and `V U *` build the same powers, and `V G` turns them into the
 whole table of logs: element `k` is the log of `k` (`46` for 1, since
-10^46 is 1):
+10^46 is 1), and `v r` picks one out:
 
 ```sh
+$ ec -e '10M47 46 v b V U * V G 22 v r'
+11
 $ ec -e '10M47 46 v b V U * V G'
 [46, 30, 18, 14, 17, 2, 38, 44, 36, 1, 27, 32, 3, 22, 35, 28, 42, 20, 29, 31, 10, 11, 39, 16, 34, 33, 8, 6, 43, 19, 5, 12, 45, 26, 9, 4, 24, 13, 21, 15, 25, 40, 37, 41, 7, 23]
 ```

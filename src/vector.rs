@@ -267,6 +267,34 @@ pub fn find(v: &Value, x: &Value, _mode: &Mode) -> Result<Value, CalcError> {
     Ok(Value::from_int(at))
 }
 
+/// `v r`: vector under the position `n`, element `n` counting from 1, as
+/// Calc's `mrow`. A vector of positions picks each, so `[5, 6, 7] [1, 3]`
+/// is `[5, 7]`. Of a matrix it is a row.
+pub fn element(v: &Value, n: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    let Value::Vector(items) = v else {
+        return Err(CalcError::Domain("v r needs a vector"));
+    };
+    pick(items, n)
+}
+
+fn pick(items: &[Value], n: &Value) -> Result<Value, CalcError> {
+    if let Value::Vector(positions) = n {
+        let picked = positions
+            .iter()
+            .map(|p| pick(items, p))
+            .collect::<Result<_, _>>()?;
+        return Ok(Value::Vector(picked));
+    }
+    let at = value::exact_int(n)
+        .filter(|n| n.is_positive())
+        .ok_or(CalcError::Domain("v r needs a position from 1"))?;
+    usize::try_from(&at)
+        .ok()
+        .and_then(|k| items.get(k - 1))
+        .cloned()
+        .ok_or(CalcError::Domain("index out of range"))
+}
+
 /// `V G`: the positions that put the vector in `V S` order, as Calc's
 /// `grade`. Equal values keep their order. `I V G` is the reverse, as
 /// `rgrade`. Applied to the powers of a primitive root, element `k` is the

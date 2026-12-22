@@ -762,6 +762,12 @@ impl Engine {
         self.binop_whole(vector::build);
     }
 
+    /// `v r`: vector under the position, as Calc's `mrow`.
+    pub fn element(&mut self) {
+        self.vector_mode = None;
+        self.binop_whole(vector::element);
+    }
+
     /// `v f`: vector under the value, as Calc's `find`. `V M` and `V R` are
     /// ignored, as for `v p`.
     pub fn find(&mut self) {
