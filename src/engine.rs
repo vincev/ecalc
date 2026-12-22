@@ -740,6 +740,13 @@ impl Engine {
         self.unary_whole(vector::rdup);
     }
 
+    /// `v f`: vector under the value, as Calc's `find`. `V M` and `V R` are
+    /// ignored, as for `v p`.
+    pub fn find(&mut self) {
+        self.vector_mode = None;
+        self.binop_whole(vector::find);
+    }
+
     pub fn pack(&mut self) {
         let Some(top) = self.stack.last() else {
             self.fail(CalcError::StackUnderflow);

@@ -236,6 +236,15 @@ const BINDINGS: &[Binding] = &[
         catalog: true,
     },
     Binding {
+        keys: "v f",
+        name: "find",
+        summary: "position of a value",
+        body: "v f takes a vector and a value on top and gives the position of the first element equal to it, counting from 1, or 0 when there is none, as Calc's find: [5, 7, 9, 7] 7 v f is 2. Equal is by value, so 2. finds 2, but a modulo form only finds the same form: the discrete log of 22 to base 10 modulo 47 is 46 v x 10M47 2 @ ^ 22M47 v f, which is 11.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
         keys: "v l",
         name: "length",
         summary: "number of elements",
@@ -1518,8 +1527,8 @@ pub(crate) const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: "Vectors and matrices",
         keys: &[
-            "[ ]", "v p", "v u", "v x", "v l", "V S", "I V S", "V +", "V M", "V R", "[[ ]]", "v i",
-            "v t", "v &", "V D", "V T", "V J", "V C",
+            "[ ]", "v p", "v u", "v x", "v l", "v f", "V S", "I V S", "V +", "V M", "V R", "[[ ]]",
+            "v i", "v t", "v &", "V D", "V T", "V J", "V C",
         ],
         new_page: false,
     },

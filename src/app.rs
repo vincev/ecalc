@@ -1107,6 +1107,7 @@ impl App {
             (Prefix::V, 'J') => self.run(Engine::conj_transpose),
             (Prefix::V, 'D') => self.run(Engine::determinant),
             (Prefix::V, '+') => self.run(Engine::rdup),
+            (Prefix::V, 'f') => self.run(Engine::find),
             (Prefix::V, 'S') => {
                 if self.inverse {
                     self.run(Engine::rsort);
@@ -1887,6 +1888,29 @@ mod tests {
         app.keys("1 2 3 3@u");
         let shown: Vec<String> = app.engine().stack().iter().map(|v| v.to_string()).collect();
         assert_eq!(shown.join(" "), "1 2 3 3");
+    }
+
+    #[test]
+    fn find_follows_calc() {
+        // Each checked against Calc's find.
+        for (program, want) in [
+            ("[1,2,3,2] 2 v f", "2"),
+            ("[1,2,3] 5 v f", "0"),
+            ("[1,2.,3] 2 v f", "2"),
+            ("[1:2, 0.5] 0.5 v f", "1"),
+            ("[3M7,4M7] 4M7 v f", "2"),
+            ("[3M7,4M7] 4 v f", "0"),
+            ("[[1,2],[3,4]] [3,4] v f", "2"),
+            ("[] 1 v f", "0"),
+            ("46 vx 10M47 2 @ ^ 22M47 v f", "11"),
+            ("[1,2] 2 V M v f", "2"),
+        ] {
+            assert_eq!(eval(program).as_deref(), Ok(want), "{program}");
+        }
+        let mut app = App::new();
+        app.keys("5\n5\nvf");
+        assert_eq!(app.engine().message(), "v f needs a vector");
+        assert_eq!(app.engine().stack().len(), 2);
     }
 
     #[test]

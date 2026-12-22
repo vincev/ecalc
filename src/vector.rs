@@ -253,6 +253,20 @@ pub fn rdup(v: &Value, mode: &Mode) -> Result<Value, CalcError> {
     Ok(Value::Vector(items))
 }
 
+/// `v f`: the 1-based position of the first element equal to `x`, or `0`,
+/// as Calc's `find`. Equal is by value, so `2.` finds `2`, but a modulo
+/// form only finds a modulo form of the same modulus.
+pub fn find(v: &Value, x: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    let Value::Vector(items) = v else {
+        return Err(CalcError::Domain("v f needs a vector"));
+    };
+    let at = items
+        .iter()
+        .position(|item| by_value(item, x) == Ordering::Equal)
+        .map_or(0, |i| i + 1);
+    Ok(Value::from_int(at))
+}
+
 /// Calc's order: by value, then the more exact first. Sorting by value
 /// before exactness keeps equal values together, so `V +` drops every
 /// duplicate; Calc compares part by part and can leave `(1, 2)` and

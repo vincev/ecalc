@@ -503,8 +503,8 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                 None,
             )
         }
-        // `V S`, `I V S`, and `V +` against Calc's `sort`, `rsort`, and
-        // `rdup`, on reals drawn from a small pool so that equal values meet
+        // `V S`, `I V S`, `V +`, and `v f` against Calc's `sort`, `rsort`,
+        // `rdup`, and `find`, on reals drawn from a small pool so that equal values meet
         // as integers, fractions, and floats.
         "vsort" => {
             let count = rng.range(0, 9) as usize;
@@ -529,6 +529,16 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                 }
             };
             let (ec, calc): (Vec<String>, Vec<String>) = (0..count).map(|_| pool(rng)).unzip();
+            // `v f` looks for one more value from the pool, so it is often
+            // there in another kind (`2.` for `2`) and sometimes absent.
+            if rng.chance(0.25) {
+                let (x_ec, x_calc) = pool(rng);
+                return case(
+                    format!("[{}] {x_ec} v f", ec.join(", ")),
+                    None,
+                    Some(format!("find([{}], {x_calc})", calc.join(", "))),
+                );
+            }
             let (key, function) = match rng.range(0, 3) {
                 0 => ("V S", "sort"),
                 1 => ("I V S", "rsort"),

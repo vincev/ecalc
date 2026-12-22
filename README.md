@@ -72,7 +72,8 @@ Two one-shot prefixes change the next key:
 `[1, 2, 3]`), `v u` unpacks one, `v x` builds `[1, 2, ..., n]`, and `v l`
 is the length.
 `V S` sorts a vector, `I V S` sorts it largest first, and `V +` sorts it
-and keeps each value once (`16 k f V +` is `[2]`).
+and keeps each value once (`16 k f V +` is `[2]`). `v f` finds the position
+of a value (`[5, 7, 9, 7] 7 v f` is `2`, and `0` when it is not there).
 
 A vector of rows of one length is a matrix, and `* / ^ &` take it whole, as
 in Calc:
@@ -235,6 +236,16 @@ $ ec -e '16 16 k f V + V M / 2M17 2 @ ^'
 [1 mod 17]
 $ ec -e '16 16 k f V + V M / 3M17 2 @ ^'
 [16 mod 17]
+```
+
+**Discrete log.** The powers of 10 modulo 47 run through every residue, so
+`v f` finds the exponent that gives 22:
+
+```sh
+$ ec -e '46 v x 10M47 2 @ ^ 22M47 v f'
+11
+$ ec -e '10M47 11 ^'
+22 mod 47
 ```
 
 **Factor a number and multiply it back.** `V R *` folds `*` over the factors:
