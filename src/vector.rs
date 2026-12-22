@@ -267,6 +267,76 @@ pub fn find(v: &Value, x: &Value, _mode: &Mode) -> Result<Value, CalcError> {
     Ok(Value::from_int(at))
 }
 
+/// `V G`: the positions that put the vector in `V S` order, as Calc's
+/// `grade`. Equal values keep their order. `I V G` is the reverse, as
+/// `rgrade`. Applied to the powers of a primitive root, element `k` is the
+/// discrete log of `k`.
+pub fn grade(v: &Value, reverse: bool) -> Result<Value, CalcError> {
+    let Value::Vector(items) = v else {
+        return Err(CalcError::Domain("V G needs a vector"));
+    };
+    let mut at: Vec<usize> = (0..items.len()).collect();
+    at.sort_by(|&i, &j| order(&items[i], &items[j]));
+    if reverse {
+        at.reverse();
+    }
+    Ok(Value::Vector(
+        at.into_iter().map(|i| Value::from_int(i + 1)).collect(),
+    ))
+}
+
+/// `V H`: vector under the count `n`. Element `k` of the result, from 0,
+/// counts the elements whose floor is `k`, as Calc's `histogram`; the rest
+/// are left out. A modulo form counts its residue, where Calc leaves the
+/// histogram unevaluated.
+pub fn histogram(v: &Value, n: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    let Value::Vector(items) = v else {
+        return Err(CalcError::Domain("V H needs a vector"));
+    };
+    let n = value::exact_int(n)
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or(CalcError::Domain("V H needs a count"))?;
+    if n > MAX_INDEX {
+        return Err(CalcError::Overflow);
+    }
+    let top = Real::Int(BigInt::from(n));
+    let zero = Real::Int(BigInt::zero());
+    let mut bins = vec![0usize; n];
+    for item in items {
+        let bin = match item {
+            Value::Mod(a, _) => a.clone(),
+            // Out of range is skipped before the floor, so a huge float
+            // never forms its integer.
+            Value::Real(x) if real_cmp(x, &zero).is_lt() || real_cmp(x, &top).is_ge() => {
+                continue;
+            }
+            Value::Real(x) => value::round_real(x, value::Rounding::Floor)?,
+            _ => return Err(CalcError::Domain("V H needs real numbers")),
+        };
+        if let Some(k) = usize::try_from(&bin).ok().filter(|&k| k < n) {
+            bins[k] += 1;
+        }
+    }
+    Ok(Value::Vector(
+        bins.into_iter().map(Value::from_int).collect(),
+    ))
+}
+
+/// `v b`: value under the count `n`, the vector of `n` copies, as Calc's
+/// `cvec`. The copies may hold `MAX_BUILD_BYTES` in all.
+pub fn build(x: &Value, n: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    let n = value::exact_int(n)
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or(CalcError::Domain("v b needs a count"))?;
+    if n > MAX_INDEX || n.saturating_mul(x.approx_bytes()) > MAX_BUILD_BYTES {
+        return Err(CalcError::Overflow);
+    }
+    Ok(Value::Vector(vec![x.clone(); n]))
+}
+
+/// Undo keeps up to 100 stacks, so `v b` stops at 16 MB of copies.
+const MAX_BUILD_BYTES: usize = 16 << 20;
+
 /// Calc's order: by value, then the more exact first. Sorting by value
 /// before exactness keeps equal values together, so `V +` drops every
 /// duplicate; Calc compares part by part and can leave `(1, 2)` and

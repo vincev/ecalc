@@ -503,8 +503,9 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                 None,
             )
         }
-        // `V S`, `I V S`, `V +`, and `v f` against Calc's `sort`, `rsort`,
-        // `rdup`, and `find`, on reals drawn from a small pool so that equal values meet
+        // `V S`, `I V S`, `V +`, `v f`, `V G`, `I V G`, `V H`, and `V U`
+        // against Calc's `sort`, `rsort`, `rdup`, `find`, `grade`, `rgrade`,
+        // `histogram`, and `accum`, on reals drawn from a small pool so that equal values meet
         // as integers, fractions, and floats.
         "vsort" => {
             let count = rng.range(0, 9) as usize;
@@ -539,9 +540,29 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
                     Some(format!("find([{}], {x_calc})", calc.join(", "))),
                 );
             }
-            let (key, function) = match rng.range(0, 3) {
+            // `V H` with a count; the pool has negatives and values past it.
+            if rng.chance(0.15) {
+                let n = rng.range(0, 6);
+                return case(
+                    format!("[{}] {n} V H", ec.join(", ")),
+                    None,
+                    Some(format!("histogram([{}], {n})", calc.join(", "))),
+                );
+            }
+            // `V U +` and `V U *`; Calc leaves `accum` of `[]`.
+            if count > 0 && rng.chance(0.15) {
+                let (key, function) = rng.pick(&[("+", "add"), ("*", "mul")]);
+                return case(
+                    format!("[{}] V U {key}", ec.join(", ")),
+                    None,
+                    Some(format!("accum({function}, [{}])", calc.join(", "))),
+                );
+            }
+            let (key, function) = match rng.range(0, 5) {
                 0 => ("V S", "sort"),
                 1 => ("I V S", "rsort"),
+                2 => ("V G", "grade"),
+                3 => ("I V G", "rgrade"),
                 _ => ("V +", "rdup"),
             };
             case(

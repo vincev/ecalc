@@ -2323,7 +2323,7 @@ mod tests {
         let mut app = App::new();
         app.keys("?");
         let rows = lines(&render(&mut app, 90, 40));
-        assert!(rows.iter().any(|row| row.contains("1/5")));
+        assert!(rows.iter().any(|row| row.contains("1/6")));
         // A heading, then three keys to a row.
         let stack = rows.iter().position(|row| row.contains("Stack")).unwrap();
         let first = &rows[stack + 1];
@@ -2339,7 +2339,7 @@ mod tests {
         app.press(Key::Tab);
         assert!(app.help_open());
         let rows = lines(&render(&mut app, 90, 40));
-        assert!(rows.iter().any(|row| row.contains("2/5")));
+        assert!(rows.iter().any(|row| row.contains("2/6")));
         let rounding = rows
             .iter()
             .position(|row| row.contains("Rounding"))
@@ -2350,39 +2350,46 @@ mod tests {
 
         app.press(Key::Tab);
         let rows = lines(&render(&mut app, 90, 40));
-        assert!(rows.iter().any(|row| row.contains("3/5")));
+        assert!(rows.iter().any(|row| row.contains("3/6")));
         let row = rows.iter().find(|row| row.contains("stirling1")).unwrap();
         assert!(row.contains("stirling2"), "Stirling numbers share a row");
 
         app.press(Key::Tab);
         let rows = lines(&render(&mut app, 90, 40));
-        assert!(rows.iter().any(|row| row.contains("4/5")));
+        assert!(rows.iter().any(|row| row.contains("4/6")));
         // The longest label of the last cell is not cut at the border.
         let row = rows.iter().find(|row| row.contains("nthprime")).unwrap();
         let label_end = row.find("nthprime").unwrap() + "nthprime".len();
         let border = row.rfind('│').unwrap();
         assert!(row[label_end..border].chars().all(|c| c == ' '));
-        assert!(rows.iter().any(|row| row.contains("identity")));
+        assert!(rows.iter().any(|row| row.contains("histogram")));
         assert!(rows.iter().any(|row| row.contains("trail")));
 
-        // The last page: precision, modes, and display.
+        // Then matrices, precision, modes, and display.
         app.press(Key::Tab);
         let text = screen(&mut app, 90, 40);
-        assert!(text.contains("5/5"));
+        assert!(text.contains("5/6"));
+        assert!(text.contains("identity"));
         assert!(text.contains("Modes"));
         assert!(text.contains("fractions"));
         assert!(text.contains("prec"));
         assert!(text.contains("radix"));
 
+        // The last page: the bit keys.
+        app.press(Key::Tab);
+        let text = screen(&mut app, 90, 40);
+        assert!(text.contains("6/6"));
+        assert!(text.contains("Bits"));
+
         // Tab wraps to the first page, and Shift-Tab back to the last.
         app.press(Key::Tab);
         let text = screen(&mut app, 90, 40);
-        assert!(text.contains("1/5"));
+        assert!(text.contains("1/6"));
         assert!(text.contains("undo"));
 
         app.press(Key::ShiftTab);
         let text = screen(&mut app, 90, 40);
-        assert!(text.contains("5/5"));
+        assert!(text.contains("6/6"));
 
         app.press(Key::Char('x'));
         assert!(!app.help_open());

@@ -507,6 +507,7 @@ impl App {
         match self.vector_mode {
             Some(VectorMode::Map) => parts.push("map".to_string()),
             Some(VectorMode::Reduce) => parts.push("reduce".to_string()),
+            Some(VectorMode::Accumulate) => parts.push("accum".to_string()),
             None => {}
         }
         let prefix = match self.prefix {
@@ -1127,6 +1128,16 @@ impl App {
                 self.vector_mode = Some(VectorMode::Reduce);
                 self.engine.clear_message();
             }
+            (Prefix::V, 'U') => {
+                self.vector_mode = Some(VectorMode::Accumulate);
+                self.engine.clear_message();
+            }
+            (Prefix::V, 'G') => {
+                let reverse = self.inverse;
+                self.run(|engine| engine.grade(reverse));
+            }
+            (Prefix::V, 'H') => self.run(Engine::histogram),
+            (Prefix::V, 'b') => self.run(Engine::build),
             (Prefix::T, d) if d.is_ascii_digit() => {
                 self.run(|engine| engine.store(&format!("q{d}"), true));
             }
@@ -1261,6 +1272,7 @@ impl App {
         match self.vector_mode {
             Some(VectorMode::Map) => parts.push("V M".to_string()),
             Some(VectorMode::Reduce) => parts.push("V R".to_string()),
+            Some(VectorMode::Accumulate) => parts.push("V U".to_string()),
             None => {}
         }
         if self.hyperbolic {
@@ -1911,6 +1923,46 @@ mod tests {
         app.keys("5\n5\nvf");
         assert_eq!(app.engine().message(), "v f needs a vector");
         assert_eq!(app.engine().stack().len(), 2);
+    }
+
+    #[test]
+    fn grade_histogram_build_and_accumulate_follow_calc() {
+        // Each checked against Calc's grade, rgrade, histogram, cvec, and accum.
+        for (program, want) in [
+            ("[3,1,2,1] V G", "[2, 4, 3, 1]"),
+            ("[3,1,2,1] I V G", "[1, 3, 4, 2]"),
+            ("[2, 2., 1] V G", "[3, 1, 2]"),
+            ("[] V G", "[]"),
+            ("[1,2.5,2,_1,7,2.] 5 V H", "[0, 1, 3, 0, 0]"),
+            ("[1:2, 1.9] 3 V H", "[1, 1, 0]"),
+            ("[1,2] 0 V H", "[]"),
+            ("[3M7, 1M7] 5 V H", "[0, 1, 0, 1, 0]"),
+            ("[1e200000, _1e200000, 2] 3 V H", "[0, 0, 1]"),
+            ("10 4 v b", "[10, 10, 10, 10]"),
+            ("[1,2] 2 v b", "[[1, 2], [1, 2]]"),
+            ("10 0 v b", "[]"),
+            ("[10,1,2] V U -", "[10, 9, 7]"),
+            ("[[1,2],[3,4]] V U +", "[[1, 2], [4, 6]]"),
+            ("[5] V U +", "[5]"),
+            (
+                "3M7 6 v b V U *",
+                "[3 mod 7, 2 mod 7, 6 mod 7, 4 mod 7, 5 mod 7, 1 mod 7]",
+            ),
+            ("3M7 6 v b V U * V G", "[6, 2, 1, 4, 5, 3]"),
+        ] {
+            assert_eq!(eval(program).as_deref(), Ok(want), "{program}");
+        }
+        for (keys, message) in [
+            ("[(1,2)]\n3VH", "V H needs real numbers"),
+            ("1\n20000vb", "overflow"),
+            ("[]VU+", "V U of an empty vector"),
+            ("5VU+", "V U needs a vector"),
+            ("[1,2]VUS", "V U needs a binary operation"),
+        ] {
+            let mut app = App::new();
+            app.keys(keys);
+            assert_eq!(app.engine().message(), message, "{keys}");
+        }
     }
 
     #[test]

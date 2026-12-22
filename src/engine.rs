@@ -53,11 +53,16 @@ pub enum VectorMode {
     Map,
     /// Fold a binary operation over the elements of the top vector.
     Reduce,
+    /// `V U`: as `Reduce`, keeping every partial result.
+    Accumulate,
 }
 
 const REDUCE_NEEDS_BINARY: CalcError = CalcError::Domain("V R needs a binary operation");
 const REDUCE_NEEDS_VECTOR: CalcError = CalcError::Domain("V R needs a vector");
 const REDUCE_EMPTY: CalcError = CalcError::Domain("V R of an empty vector");
+const ACCUM_NEEDS_BINARY: CalcError = CalcError::Domain("V U needs a binary operation");
+const ACCUM_NEEDS_VECTOR: CalcError = CalcError::Domain("V U needs a vector");
+const ACCUM_EMPTY: CalcError = CalcError::Domain("V U of an empty vector");
 
 const UNDO_CAP: usize = 100;
 pub(crate) const MAX_VAR_LEN: usize = 32;
@@ -740,6 +745,23 @@ impl Engine {
         self.unary_whole(vector::rdup);
     }
 
+    /// `V G` and `I V G`, as Calc's `grade` and `rgrade`.
+    pub fn grade(&mut self, reverse: bool) {
+        self.unary_whole(|v, _| vector::grade(v, reverse));
+    }
+
+    /// `V H`: vector under the count, as Calc's `histogram` with a count.
+    pub fn histogram(&mut self) {
+        self.vector_mode = None;
+        self.binop_whole(vector::histogram);
+    }
+
+    /// `v b`: value under the count, as Calc's `cvec`.
+    pub fn build(&mut self) {
+        self.vector_mode = None;
+        self.binop_whole(vector::build);
+    }
+
     /// `v f`: vector under the value, as Calc's `find`. `V M` and `V R` are
     /// ignored, as for `v p`.
     pub fn find(&mut self) {
@@ -1308,9 +1330,10 @@ impl Engine {
 
     /// Replace the top with `op` of it. `op` sees a vector whole.
     fn unary_whole(&mut self, op: impl Fn(&Value, &Mode) -> Result<Value, CalcError>) {
-        if self.vector_mode == Some(VectorMode::Reduce) {
-            self.fail(REDUCE_NEEDS_BINARY);
-            return;
+        match self.vector_mode {
+            Some(VectorMode::Reduce) => return self.fail(REDUCE_NEEDS_BINARY),
+            Some(VectorMode::Accumulate) => return self.fail(ACCUM_NEEDS_BINARY),
+            _ => {}
         }
         let result = if let Some(top) = self.stack.last() {
             op(top, &self.mode).and_then(value::in_range)
@@ -1360,9 +1383,10 @@ impl Engine {
     /// Replace the top two with `op` of them, the deeper one first. `op`
     /// sees a vector whole. Under `V R` it folds over the top vector instead.
     fn binop_whole(&mut self, op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>) {
-        if self.vector_mode == Some(VectorMode::Reduce) {
-            self.reduce(op);
-            return;
+        match self.vector_mode {
+            Some(VectorMode::Reduce) => return self.reduce(op),
+            Some(VectorMode::Accumulate) => return self.accumulate(op),
+            _ => {}
         }
         let result = if self.stack.len() >= 2 {
             let n = self.stack.len();
@@ -1388,6 +1412,44 @@ impl Engine {
     /// vectors of one length, folds over all its elements, as in Calc:
     /// `[[1, 2], [3, 4]] V R +` is `10`. An empty vector gives the identity
     /// of `+`, `-`, or `*`.
+    /// `V U`. `[a, b, c]` becomes `[a, op(a, b), op(op(a, b), c)]`, as
+    /// Calc's `accum`. A matrix goes row by row, as in Calc, and an empty
+    /// vector is an error.
+    fn accumulate(&mut self, op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>) {
+        let Some(top) = self.stack.last() else {
+            self.fail(CalcError::StackUnderflow);
+            return;
+        };
+        let Value::Vector(items) = top else {
+            self.fail(ACCUM_NEEDS_VECTOR);
+            return;
+        };
+        let Some((first, rest)) = items.split_first() else {
+            self.fail(ACCUM_EMPTY);
+            return;
+        };
+        let mut acc = first.clone();
+        let mut out = vec![acc.clone()];
+        for item in rest {
+            match op(&acc, item, &self.mode).and_then(value::in_range) {
+                Ok(next) => {
+                    out.push(next.clone());
+                    acc = next;
+                }
+                Err(err) => {
+                    self.fail(err);
+                    return;
+                }
+            }
+        }
+        let value = Value::Vector(out);
+        self.checkpoint();
+        self.stack.pop();
+        self.record(&value);
+        self.stack.push(value);
+        self.succeed();
+    }
+
     fn reduce(&mut self, op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>) {
         let Some(top) = self.stack.last() else {
             self.fail(CalcError::StackUnderflow);

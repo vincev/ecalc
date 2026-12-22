@@ -173,6 +173,51 @@ const BINDINGS: &[Binding] = &[
         catalog: true,
     },
     Binding {
+        keys: "V U",
+        name: "accum",
+        summary: "running results of the next key",
+        body: "V U is V R that keeps every step, as Calc's accum: [1, 2, 3, 4] V U + is [1, 3, 6, 10], and 10M47 46 v b V U * is the powers of 10 modulo 47. A matrix goes row by row, as in Calc. An empty vector is an error. The mode line shows accum until the operation runs.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "V G",
+        name: "grade",
+        summary: "positions in sorted order",
+        body: "V G gives the positions that would sort the vector, as Calc's grade: [30, 10, 20] V G is [2, 3, 1], since element 2 is the smallest. Equal values keep their order. Of the powers of a primitive root it is the discrete log table: after 46 v x 10M47 2 @ ^ V G, element k is the log of k to base 10 modulo 47, with 46 for 1.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "I V G",
+        name: "rgrade",
+        summary: "positions, largest first",
+        body: "I V G gives the positions that would sort the vector largest first, as Calc's rgrade: [30, 10, 20] I V G is [1, 3, 2].",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "V H",
+        name: "histogram",
+        summary: "count values in bins",
+        body: "V H takes a vector and a count n on top and counts how many elements fall in each bin 0 to n - 1, by their floor, as Calc's histogram: [1, 2.5, 2, 7] 5 V H is [0, 1, 2, 0, 0]. Values outside are left out. A modulo form counts its residue, so 6 v x 2M7 2 @ ^ 7 V H is [0, 2, 2, 0, 2, 0, 0]: the powers of 2 modulo 7 hit only 1, 2, and 4, so 2 has order 3.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "v b",
+        name: "build",
+        summary: "n copies of a value",
+        body: "v b takes a value and a count n on top and builds the vector of n copies, as Calc's cvec: 10 4 v b is [10, 10, 10, 10]. With V U * it gives powers: 3M7 6 v b V U * is 3, 3^2, ... 3^6 modulo 7.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
         keys: "V R",
         name: "reduce",
         summary: "fold the next key over",
@@ -1525,17 +1570,22 @@ pub(crate) const HELP: &[HelpGroup] = &[
         new_page: false,
     },
     HelpGroup {
-        title: "Vectors and matrices",
+        title: "Vectors",
         keys: &[
-            "[ ]", "v p", "v u", "v x", "v l", "v f", "V S", "I V S", "V +", "V M", "V R", "[[ ]]",
-            "v i", "v t", "v &", "V D", "V T", "V J", "V C",
+            "[ ]", "v p", "v u", "v x", "v b", "v l", "v f", "V S", "I V S", "V +", "V G", "I V G",
+            "V H", "V M", "V R", "V U",
         ],
+        new_page: false,
+    },
+    HelpGroup {
+        title: "Matrices",
+        keys: &["[[ ]]", "v i", "v t", "v &", "V D", "V T", "V J", "V C"],
         new_page: false,
     },
     HelpGroup {
         title: "Modes",
         keys: &["p", "m d", "m r", "m f"],
-        new_page: true,
+        new_page: false,
     },
     HelpGroup {
         title: "Display",
@@ -1550,7 +1600,7 @@ pub(crate) const HELP: &[HelpGroup] = &[
             "b a", "b o", "b x", "b d", "b n", "b c", "b l", "b r", "b L", "b R", "b t", "Hb l",
             "Hb r", "Hb L", "Hb R", "Hb t", "Ib t", "HIb t",
         ],
-        new_page: false,
+        new_page: true,
     },
 ];
 
@@ -1723,7 +1773,7 @@ mod tests {
         // Each group is its heading and then its keys, three to a row, and
         // at fifteen rows no group is split.
         let pages = help_layout(3, HELP_ROWS);
-        assert_eq!(pages.len(), 5);
+        assert_eq!(pages.len(), 6);
         let mut headings = Vec::new();
         for page in &pages {
             assert!(page.len() <= HELP_ROWS);
