@@ -37,6 +37,8 @@ pub struct Mode {
     pub twos_complement: bool,
     /// Separate displayed integer digits with commas. The fractional part stays plain.
     pub group_digits: bool,
+    /// `v /`: a matrix takes one line for each row.
+    pub matrix_rows: bool,
     /// `n d f`: decimal floats with `n` digits after the point, as Calc's
     /// `(fix n)`. `None` is Calc's normal format (`d n`).
     pub fix: Option<i32>,
@@ -56,6 +58,7 @@ impl Default for Mode {
             leading_zeros: false,
             twos_complement: false,
             group_digits: false,
+            matrix_rows: false,
             fix: None,
             word_size: 32,
         }

@@ -1,4 +1,5 @@
-//! Every `$ ec -e '...'` line in the README, run, against the line after it.
+//! Every `$ ec -e '...'` line in the README, run, against the lines after
+//! it, up to the next command or the end of the block.
 
 use std::process::Command;
 
@@ -15,7 +16,12 @@ fn readme_examples_print_what_they_show() {
         else {
             continue;
         };
-        let want = lines.get(i + 1).copied().unwrap_or("");
+        let want: Vec<&str> = lines[i + 1..]
+            .iter()
+            .copied()
+            .take_while(|line| !line.starts_with("$ ") && !line.starts_with("```"))
+            .collect();
+        let want = want.join("\n");
         let output = Command::new(env!("CARGO_BIN_EXE_ec"))
             .args(["-e", program])
             .output()

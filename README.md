@@ -106,6 +106,15 @@ first makes the inverse above `[[-2, 1], [3:2, -1:2]]`. These keys take
 matrices up to 100 by 100; past what a few seconds can do, the answer is
 `overflow`.
 
+A matrix prints on one line. `v /` gives each row its own line, with the
+columns lined up, and `v /` again turns that off:
+
+```sh
+$ ec -e '[[1, 200, 3], [40, 5, _6.25]] v /'
+[[ 1, 200,     3],
+ [40,   5, -6.25]]
+```
+
 ### Random numbers
 
 `k r` replaces a limit with a random number below it, as Calc's `random`:

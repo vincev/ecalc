@@ -2022,6 +2022,14 @@ mod tests {
     }
 
     #[test]
+    fn a_matrix_takes_a_row_for_each_of_its_rows() {
+        let mut app = App::new();
+        app.keys("7\n[[1,200],[30,4]]\nv/");
+        let shown = stack_rows(&mut app, 40, 12);
+        assert_eq!(shown, ["7", "[[ 1, 200],", " [30,   4]]"]);
+    }
+
+    #[test]
     fn every_value_keeps_one_row_under_a_huge_one() {
         let mut app = App::new();
         app.keys("7\n8\n1000\n!");

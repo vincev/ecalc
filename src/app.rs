@@ -449,7 +449,7 @@ impl App {
     pub fn top_string(&self) -> Option<String> {
         self.engine
             .top()
-            .map(|value| radix::format_value(value, self.engine.mode()))
+            .map(|value| radix::format_lines(value, self.engine.mode()).join("\n"))
     }
 
     /// Text inside the prompt, without the `❯` prefix or the cursor.
@@ -493,6 +493,9 @@ impl App {
         }
         if mode.group_digits {
             parts.push("group".to_string());
+        }
+        if mode.matrix_rows {
+            parts.push("rows".to_string());
         }
         if let Some(figs) = mode.fix {
             parts.push(format!("fix {figs}"));
@@ -1063,6 +1066,7 @@ impl App {
             (Prefix::V, 'f') => self.either(self.hyperbolic, Engine::find_all, Engine::find),
             (Prefix::V, 'r') => self.run(Engine::element),
             (Prefix::V, 'S') => self.either(self.inverse, Engine::rsort, Engine::sort),
+            (Prefix::V, '/') => self.run(Engine::toggle_matrix_rows),
             (Prefix::V, 'T') => self.run(Engine::trace),
             (Prefix::V, 'i') => self.run(Engine::identity),
             (Prefix::V, 'C') => self.run(Engine::cross),
@@ -1820,6 +1824,37 @@ mod tests {
             eval(&deep).unwrap_err().to_string(),
             "vectors nest too deep"
         );
+    }
+
+    #[test]
+    fn matrix_rows_line_up() {
+        // The columns are Calc's, right justified (`v >`).
+        for (program, want) in [
+            (
+                "[[1,200,3],[40,5,_6.25]] v /",
+                "[[ 1, 200,     3],\n [40,   5, -6.25]]",
+            ),
+            (
+                "[[1:2,1000],[(1,2),3]] v /",
+                "[[   1:2, 1000],\n [(1, 2),    3]]",
+            ),
+            ("0 3 v b 2 v b v /", "[[0, 0, 0],\n [0, 0, 0]]"),
+            ("[[1,2]] v /", "[[1, 2]]"),
+            // Not a matrix: one line.
+            ("[1,2,3] v /", "[1, 2, 3]"),
+            ("[[1,2],[3]] v /", "[[1, 2], [3]]"),
+            ("[[1,2],[3,4]] v / v /", "[[1, 2], [3, 4]]"),
+        ] {
+            assert_eq!(eval(program).as_deref(), Ok(want), "{program}");
+        }
+        let mut app = App::new();
+        app.keys("7\n[[1,2],[3,4]]\n8\nv/");
+        assert_eq!(
+            app.engine().stack_lines(),
+            ["7", "[[1, 2],", " [3, 4]]", "8"]
+        );
+        assert_eq!(app.engine().last_stack_lines(2), [" [3, 4]]", "8"]);
+        assert!(mode_text(&app).contains("rows"));
     }
 
     #[test]

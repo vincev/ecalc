@@ -170,18 +170,21 @@ impl Engine {
         self.stack.last()
     }
 
-    /// Oldest first. The last line is the top of the stack.
+    /// Oldest first. The top of the stack comes last. A value is one line,
+    /// except a matrix under `v /`.
     pub fn stack_lines(&self) -> Vec<String> {
-        self.last_stack_lines(self.stack.len())
+        self.last_stack_lines(usize::MAX)
     }
 
     /// The last `rows` of [`Self::stack_lines`]. The screen asks for the rows
     /// it shows, as formatting a huge number takes a while.
     pub(crate) fn last_stack_lines(&self, rows: usize) -> Vec<String> {
-        self.stack[self.stack.len().saturating_sub(rows)..]
+        // Every value has at least one line.
+        let mut lines: Vec<String> = self.stack[self.stack.len().saturating_sub(rows)..]
             .iter()
-            .map(|value| radix::format_value(value, &self.mode))
-            .collect()
+            .flat_map(|value| radix::format_lines(value, &self.mode))
+            .collect();
+        lines.split_off(lines.len().saturating_sub(rows))
     }
 
     pub fn clear_message(&mut self) {
@@ -1216,6 +1219,16 @@ impl Engine {
             "grouping"
         } else {
             "no grouping"
+        });
+    }
+
+    /// `v /`. A matrix is shown with one line for each row, or on one line.
+    pub fn toggle_matrix_rows(&mut self) {
+        self.mode.matrix_rows = !self.mode.matrix_rows;
+        self.note(if self.mode.matrix_rows {
+            "matrix rows"
+        } else {
+            "matrix on one line"
         });
     }
 

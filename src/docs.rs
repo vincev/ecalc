@@ -283,6 +283,12 @@ const BINDINGS: &[Binding] = &[
         "v i replaces n with the n by n identity matrix. 3 v i is [[1, 0, 0], [0, 1, 0], [0, 0, 1]]. Calc asks for n in a prompt; here it comes from the stack, like v x. Up to 100 by 100.",
     ),
     page(
+        "v /",
+        "rows",
+        "matrix on several lines",
+        "v / shows a matrix with one line for each row, its columns lined up on the right, and v / again puts it back on one line. It is display only. A plain vector, or rows of different lengths, stay on one line.",
+    ),
+    page(
         "V C",
         "cross",
         "cross product",
@@ -1050,7 +1056,9 @@ pub(crate) const HELP: &[HelpGroup] = &[
     },
     HelpGroup {
         title: "Matrices",
-        keys: &["[[ ]]", "v i", "v t", "v &", "V D", "V T", "V J", "V C"],
+        keys: &[
+            "[[ ]]", "v i", "v t", "v &", "V D", "V T", "V J", "V C", "v /",
+        ],
         new_page: false,
     },
     HelpGroup {

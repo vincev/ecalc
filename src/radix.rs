@@ -5,6 +5,7 @@
 //! zeros) stays on `Display`, so `0.1 + 0.2` is still `0.3`.
 
 use crate::float::{self, DecFloat};
+use crate::matrix::{self, Shape};
 use crate::value::{Mode, Real, Value};
 use num_bigint::BigInt;
 use num_integer::Integer;
@@ -43,6 +44,44 @@ pub(crate) fn format_value(value: &Value, mode: &Mode) -> String {
             format!("[{}]", parts.join(", "))
         }
     }
+}
+
+/// The lines of a value on the stack: one, or with `v /` one for each row
+/// of a matrix, the columns padded on the left to their widest element.
+pub(crate) fn format_lines(value: &Value, mode: &Mode) -> Vec<String> {
+    let (true, Value::Vector(rows), Shape::Matrix(_, cols)) =
+        (mode.matrix_rows, value, matrix::shape(value))
+    else {
+        return vec![format_value(value, mode)];
+    };
+    let cells: Vec<Vec<String>> = rows
+        .iter()
+        .map(|row| match row {
+            Value::Vector(row) => row.iter().map(|cell| format_value(cell, mode)).collect(),
+            _ => unreachable!("a matrix has rows"),
+        })
+        .collect();
+    let mut widths = vec![0; cols];
+    for row in &cells {
+        for (width, cell) in widths.iter_mut().zip(row) {
+            *width = cell.chars().count().max(*width);
+        }
+    }
+    let last = cells.len() - 1;
+    cells
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let row: Vec<String> = row
+                .iter()
+                .zip(&widths)
+                .map(|(cell, &width)| format!("{cell:>width$}"))
+                .collect();
+            let open = if i == 0 { "[" } else { " " };
+            let close = if i == last { "]" } else { "," };
+            format!("{open}[{}]{close}", row.join(", "))
+        })
+        .collect()
 }
 
 fn format_real(real: &Real, mode: &Mode) -> String {
