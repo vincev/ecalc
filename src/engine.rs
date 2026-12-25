@@ -775,6 +775,12 @@ impl Engine {
         self.binop_whole(vector::find);
     }
 
+    /// `H v f`: the positions of every match, as a vector.
+    pub fn find_all(&mut self) {
+        self.vector_mode = None;
+        self.binop_whole(vector::find_all);
+    }
+
     pub fn pack(&mut self) {
         let Some(top) = self.stack.last() else {
             self.fail(CalcError::StackUnderflow);

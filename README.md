@@ -73,7 +73,8 @@ Two one-shot prefixes change the next key:
 is the length.
 `V S` sorts a vector, `I V S` sorts it largest first, and `V +` sorts it
 and keeps each value once (`16 k f V +` is `[2]`). `v f` finds the position
-of a value (`[5, 7, 9, 7] 7 v f` is `2`, and `0` when it is not there).
+of a value (`[5, 7, 9, 7] 7 v f` is `2`, and `0` when it is not there), and `H v f` all
+of them (`[2, 4]`).
 `v r` picks element `n` (`[5, 6, 7] 2 v r` is `6`). `V G` gives the positions in sorted order, `V H` counts values in bins
 (`[1, 2.5, 2, 7] 5 V H` is `[0, 1, 2, 0, 0]`), `v b` builds `n` copies of a
 value, and `V U` is `V R` keeping every step (`[1, 2, 3, 4] V U +` is
@@ -269,6 +270,14 @@ $ ec -e '10M47 46 v b V U * V G'
 ```sh
 $ ec -e '6 v x 2M7 2 @ ^ 7 V H'
 [0, 2, 2, 0, 2, 0, 0]
+```
+
+So a log to base 2 repeats every 3, and `H v f` finds each one. These are
+the powers that give 4:
+
+```sh
+$ ec -e '6 v x 2M7 2 @ ^ 4M7 H v f'
+[2, 5]
 ```
 
 **Factor a number and multiply it back.** `V R *` folds `*` over the factors:

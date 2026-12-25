@@ -534,6 +534,15 @@ fn exact_case(rng: &mut Rng) -> ExactCase {
             // there in another kind (`2.` for `2`) and sometimes absent.
             if rng.chance(0.25) {
                 let (x_ec, x_calc) = pool(rng);
+                // `H v f` against Calc's mask of the equal elements.
+                if count > 0 && rng.chance(0.5) {
+                    let v = calc.join(", ");
+                    return case(
+                        format!("[{}] {x_ec} H v f", ec.join(", ")),
+                        None,
+                        Some(format!("vmask(map(eq, [{v}], {x_calc}), index({count}))")),
+                    );
+                }
                 return case(
                     format!("[{}] {x_ec} v f", ec.join(", ")),
                     None,

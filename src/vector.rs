@@ -267,6 +267,22 @@ pub fn find(v: &Value, x: &Value, _mode: &Mode) -> Result<Value, CalcError> {
     Ok(Value::from_int(at))
 }
 
+/// `H v f`: the position of every element equal to `x`, always as a vector,
+/// empty when there is none. Calc has no such command; its
+/// `vmask(map(eq, v, x), index(n))` is the same.
+pub fn find_all(v: &Value, x: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    let Value::Vector(items) = v else {
+        return Err(CalcError::Domain("v f needs a vector"));
+    };
+    let found = items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| by_value(item, x) == Ordering::Equal)
+        .map(|(i, _)| Value::from_int(i + 1))
+        .collect();
+    Ok(Value::Vector(found))
+}
+
 /// `v r`: vector under the position `n`, element `n` counting from 1, as
 /// Calc's `mrow`. A vector of positions picks each, so `[5, 6, 7] [1, 3]`
 /// is `[5, 7]`. Of a matrix it is a row.

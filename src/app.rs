@@ -1108,7 +1108,13 @@ impl App {
             (Prefix::V, 'J') => self.run(Engine::conj_transpose),
             (Prefix::V, 'D') => self.run(Engine::determinant),
             (Prefix::V, '+') => self.run(Engine::rdup),
-            (Prefix::V, 'f') => self.run(Engine::find),
+            (Prefix::V, 'f') => {
+                if self.hyperbolic {
+                    self.run(Engine::find_all);
+                } else {
+                    self.run(Engine::find);
+                }
+            }
             (Prefix::V, 'r') => self.run(Engine::element),
             (Prefix::V, 'S') => {
                 if self.inverse {
@@ -1917,11 +1923,22 @@ mod tests {
             ("[] 1 v f", "0"),
             ("46 vx 10M47 2 @ ^ 22M47 v f", "11"),
             ("[1,2] 2 V M v f", "2"),
+            // `H v f` gives every position, always as a vector.
+            ("[1,2,3,4,3,2,1] 2 H v f", "[2, 6]"),
+            ("[1,2,3,4,3,2,1] 4 H v f", "[4]"),
+            ("[1,2,3,4,3,2,1] 9 H v f", "[]"),
+            ("[] 1 H v f", "[]"),
+            ("[2., 1, 2, 4:2] 2 H v f", "[1, 3, 4]"),
+            ("[3M7,3,3M7] 3M7 H v f", "[1, 3]"),
+            ("6 v x 2M7 2 @ ^ 4M7 H v f", "[2, 5]"),
         ] {
             assert_eq!(eval(program).as_deref(), Ok(want), "{program}");
         }
         let mut app = App::new();
         app.keys("5\n5\nvf");
+        assert_eq!(app.engine().message(), "v f needs a vector");
+        assert_eq!(app.engine().stack().len(), 2);
+        app.keys("Hvf");
         assert_eq!(app.engine().message(), "v f needs a vector");
         assert_eq!(app.engine().stack().len(), 2);
     }

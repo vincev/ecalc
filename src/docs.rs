@@ -293,7 +293,16 @@ const BINDINGS: &[Binding] = &[
         keys: "v f",
         name: "find",
         summary: "position of a value",
-        body: "v f takes a vector and a value on top and gives the position of the first element equal to it, counting from 1, or 0 when there is none, as Calc's find: [5, 7, 9, 7] 7 v f is 2. Equal is by value, so 2. finds 2, but a modulo form only finds the same form: the discrete log of 22 to base 10 modulo 47 is 46 v x 10M47 2 @ ^ 22M47 v f, which is 11.",
+        body: "v f takes a vector and a value on top and gives the position of the first element equal to it, counting from 1, or 0 when there is none, as Calc's find: [5, 7, 9, 7] 7 v f is 2. Equal is by value, so 2. finds 2, but a modulo form only finds the same form: the discrete log of 22 to base 10 modulo 47 is 46 v x 10M47 2 @ ^ 22M47 v f, which is 11. H v f gives every position.",
+        bar: None,
+        mode: None,
+        catalog: true,
+    },
+    Binding {
+        keys: "Hv f",
+        name: "find all",
+        summary: "every position of a value",
+        body: "H v f takes a vector and a value on top and gives the positions of all the elements equal to it, counting from 1, always as a vector: [1, 2, 3, 4, 3, 2, 1] 2 H v f is [2, 6], one match is a vector of one, and no match is []. Equal is as for v f. v l after it counts the matches. 6 v x 2M7 2 @ ^ 4M7 H v f is [2, 5], every power of 2 up to the sixth that is 4 modulo 7.",
         bar: None,
         mode: None,
         catalog: true,
@@ -1581,8 +1590,8 @@ pub(crate) const HELP: &[HelpGroup] = &[
     HelpGroup {
         title: "Vectors",
         keys: &[
-            "[ ]", "v p", "v u", "v x", "v b", "v l", "v r", "v f", "V S", "I V S", "V +", "V G",
-            "I V G", "V H", "V M", "V R", "V U",
+            "[ ]", "v p", "v u", "v x", "v b", "v l", "v r", "v f", "Hv f", "V S", "I V S", "V +",
+            "V G", "I V G", "V H", "V M", "V R", "V U",
         ],
         new_page: false,
     },
