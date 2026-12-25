@@ -98,7 +98,19 @@ fn real_bytes(r: &Real) -> usize {
 }
 
 impl Value {
-    /// Bytes held by the digits, roughly. The trail budgets by it.
+    /// Bytes this value holds in memory, roughly: its digits and a fixed
+    /// cost for every number and vector in it, so that `0` and `[]` count.
+    pub(crate) fn held_bytes(&self) -> usize {
+        let own = std::mem::size_of::<Value>();
+        match self {
+            Value::Vector(items) => items
+                .iter()
+                .fold(own, |sum, item| sum.saturating_add(item.held_bytes())),
+            _ => own.saturating_add(self.approx_bytes()),
+        }
+    }
+
+    /// Bytes of the digits alone, which is what arithmetic costs go by.
     pub(crate) fn approx_bytes(&self) -> usize {
         match self {
             Value::Real(r) => real_bytes(r),

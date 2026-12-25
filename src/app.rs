@@ -1909,6 +1909,35 @@ mod tests {
         assert_eq!(shown.join(" "), "1 2 3 3");
     }
 
+    /// A short command must not build gigabytes: `0` and `[]` have a size
+    /// too, a position may repeat, and `V U` keeps every step.
+    #[test]
+    fn vectors_that_grow_past_the_limit_overflow() {
+        for program in [
+            "0 10000 v b 1600 v b",
+            "[] 10000 v b 3000 v b",
+            "10000 v x 1 v b 1 3000 v b v r",
+            "10 2000 ^ 2000 v b V U *",
+            "1 40 v b V U H \\",
+            "1 40 v b V R H \\",
+        ] {
+            assert_eq!(
+                eval(program).unwrap_err().to_string(),
+                "overflow",
+                "{program}"
+            );
+        }
+        assert_eq!(eval("0 10000 v b v l").as_deref(), Ok("10000"));
+        assert_eq!(eval("10000 v x 10 v b v l").as_deref(), Ok("10"));
+        assert_eq!(eval("2000 v x V U * v l").as_deref(), Ok("2000"));
+        // The vector of steps is one level deeper than a step.
+        let deep = format!("7 {}2 v b V U H \\", "1 v b ".repeat(99));
+        assert_eq!(
+            eval(&deep).unwrap_err().to_string(),
+            "vectors nest too deep"
+        );
+    }
+
     #[test]
     fn find_follows_calc() {
         // Each checked against Calc's find.

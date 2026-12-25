@@ -290,25 +290,28 @@ pub fn element(v: &Value, n: &Value, _mode: &Mode) -> Result<Value, CalcError> {
     let Value::Vector(items) = v else {
         return Err(CalcError::Domain("v r needs a vector"));
     };
-    pick(items, n)
+    pick(items, n, &mut 0)
 }
 
-fn pick(items: &[Value], n: &Value) -> Result<Value, CalcError> {
+/// `held` is the size of what has been picked so far: positions may repeat,
+/// and each repeat copies a whole element.
+fn pick(items: &[Value], n: &Value, held: &mut usize) -> Result<Value, CalcError> {
     if let Value::Vector(positions) = n {
         let picked = positions
             .iter()
-            .map(|p| pick(items, p))
+            .map(|p| pick(items, p, held))
             .collect::<Result<_, _>>()?;
         return Ok(Value::Vector(picked));
     }
     let at = value::exact_int(n)
         .filter(|n| n.is_positive())
         .ok_or(CalcError::Domain("v r needs a position from 1"))?;
-    usize::try_from(&at)
+    let item = usize::try_from(&at)
         .ok()
         .and_then(|k| items.get(k - 1))
-        .cloned()
-        .ok_or(CalcError::Domain("index out of range"))
+        .ok_or(CalcError::Domain("index out of range"))?;
+    hold(held, item)?;
+    Ok(item.clone())
 }
 
 /// `V G`: the positions that put the vector in `V S` order, as Calc's
@@ -367,19 +370,30 @@ pub fn histogram(v: &Value, n: &Value, _mode: &Mode) -> Result<Value, CalcError>
 }
 
 /// `v b`: value under the count `n`, the vector of `n` copies, as Calc's
-/// `cvec`. The copies may hold `MAX_BUILD_BYTES` in all.
+/// `cvec`. The copies may hold `MAX_HELD_BYTES` in all.
 pub fn build(x: &Value, n: &Value, _mode: &Mode) -> Result<Value, CalcError> {
     let n = value::exact_int(n)
         .and_then(|n| usize::try_from(n).ok())
         .ok_or(CalcError::Domain("v b needs a count"))?;
-    if n > MAX_INDEX || n.saturating_mul(x.approx_bytes()) > MAX_BUILD_BYTES {
+    if n > MAX_INDEX || n.saturating_mul(x.held_bytes()) > MAX_HELD_BYTES {
         return Err(CalcError::Overflow);
     }
     Ok(Value::Vector(vec![x.clone(); n]))
 }
 
-/// Undo keeps up to 100 stacks, so `v b` stops at 16 MB of copies.
-const MAX_BUILD_BYTES: usize = 16 << 20;
+/// The most a vector may hold when one short command can make it far larger
+/// than its arguments: `v b`, `v r`, `V R`, and `V U`. Undo keeps up to 100
+/// stacks.
+const MAX_HELD_BYTES: usize = 16 << 20;
+
+/// Add the size of `v` to `held`. Past `MAX_HELD_BYTES` is an overflow.
+pub(crate) fn hold(held: &mut usize, v: &Value) -> Result<(), CalcError> {
+    *held = held.saturating_add(v.held_bytes());
+    if *held > MAX_HELD_BYTES {
+        return Err(CalcError::Overflow);
+    }
+    Ok(())
+}
 
 /// Calc's order: by value, then the more exact first. Sorting by value
 /// before exactness keeps equal values together, so `V +` drops every

@@ -103,7 +103,7 @@ pub struct Engine {
     mode: Mode,
     status: Status,
     trail: VecDeque<TrailEntry>,
-    /// Sum of `approx_bytes` over the trail.
+    /// Sum of `held_bytes` over the trail.
     trail_bytes: usize,
     /// Label for the next trail entries. The key map sets it per command.
     label: String,
@@ -237,13 +237,13 @@ impl Engine {
     }
 
     fn record(&mut self, value: &Value) {
-        let bytes = value.approx_bytes();
+        let bytes = value.held_bytes();
         while !self.trail.is_empty()
             && (self.trail.len() >= TRAIL_CAP
                 || self.trail_bytes.saturating_add(bytes) > TRAIL_BYTES)
         {
             if let Some(old) = self.trail.pop_front() {
-                self.trail_bytes = self.trail_bytes.saturating_sub(old.value.approx_bytes());
+                self.trail_bytes = self.trail_bytes.saturating_sub(old.value.held_bytes());
             }
         }
         self.trail_bytes = self.trail_bytes.saturating_add(bytes);
@@ -1442,8 +1442,11 @@ impl Engine {
         };
         let mut acc = first.clone();
         let mut out = vec![acc.clone()];
+        let mut held = 0;
         for item in rest {
-            match op(&acc, item, &self.mode).and_then(value::in_range) {
+            let next = op(&acc, item, &self.mode).and_then(value::in_range);
+            // Every step is kept, so the sizes add up.
+            match next.and_then(|next| vector::hold(&mut held, &next).map(|()| next)) {
                 Ok(next) => {
                     out.push(next.clone());
                     acc = next;
@@ -1454,7 +1457,14 @@ impl Engine {
                 }
             }
         }
-        let value = Value::Vector(out);
+        // One level deeper than the steps, which may be too deep.
+        let value = match value::in_range(Value::Vector(out)) {
+            Ok(value) => value,
+            Err(err) => {
+                self.fail(err);
+                return;
+            }
+        };
         self.checkpoint();
         self.stack.pop();
         self.record(&value);
@@ -1491,7 +1501,9 @@ impl Engine {
         };
         let mut acc = (*first).clone();
         for item in rest {
-            match op(&acc, item, &self.mode).and_then(value::in_range) {
+            let next = op(&acc, item, &self.mode).and_then(value::in_range);
+            // `V R H \` doubles the result at every step.
+            match next.and_then(|next| vector::hold(&mut 0, &next).map(|()| next)) {
                 Ok(next) => acc = next,
                 Err(err) => {
                     self.fail(err);
@@ -1554,7 +1566,7 @@ mod tests {
         let mut engine = Engine::new();
         // About 1 MB of digits each.
         let big = Value::from_int(BigInt::from(1) << 8_000_000u32);
-        let each = big.approx_bytes();
+        let each = big.held_bytes();
         for _ in 0..100 {
             engine.push(big.clone());
             engine.pop();
