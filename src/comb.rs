@@ -1,8 +1,8 @@
 //! Gcd, lcm, factorial, choose, permutations, the prime test, modular inverse,
 //! and prime factors.
 //!
-//! These stay on the number tower already in use. Extended gcd pushes three
-//! integers. Prime factors push one integer per factor, smallest first.
+//! These stay on the number tower already in use. Extended gcd gives one
+//! vector `[g, a, b]`. Prime factors are one vector too, smallest first.
 
 use crate::error::CalcError;
 use crate::float::DecFloat;

@@ -464,8 +464,7 @@ fn stack_lines(
     let room = rows - 1;
     let content_width = width.saturating_sub(STACK_INDENT);
     app.set_stack_view(content_width, room);
-    let all = app.engine().stack_lines();
-    let shown = &all[all.len().saturating_sub(room)..];
+    let shown = app.engine().last_stack_lines(room);
     let longest = shown
         .iter()
         .map(|line| line.chars().count())
@@ -481,7 +480,7 @@ fn stack_lines(
     }
     let value = Style::default().fg(palette.fg).bg(palette.bg);
     let indent = " ".repeat(STACK_INDENT);
-    for text in shown {
+    for text in &shown {
         let row = hscroll_row(text, offset, content_width);
         lines.push(Line::from(Span::styled(format!("{indent}{row}"), value)));
     }

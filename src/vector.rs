@@ -257,30 +257,30 @@ pub fn rdup(v: &Value, mode: &Mode) -> Result<Value, CalcError> {
 /// as Calc's `find`. Equal is by value, so `2.` finds `2`, but a modulo
 /// form only finds a modulo form of the same modulus.
 pub fn find(v: &Value, x: &Value, _mode: &Mode) -> Result<Value, CalcError> {
+    Ok(Value::from_int(positions(v, x)?.next().unwrap_or(0)))
+}
+
+/// The 1-based positions of the elements equal to `x`.
+fn positions<'a>(
+    v: &'a Value,
+    x: &'a Value,
+) -> Result<impl Iterator<Item = usize> + 'a, CalcError> {
     let Value::Vector(items) = v else {
         return Err(CalcError::Domain("v f needs a vector"));
     };
-    let at = items
-        .iter()
-        .position(|item| by_value(item, x) == Ordering::Equal)
-        .map_or(0, |i| i + 1);
-    Ok(Value::from_int(at))
+    Ok((1..)
+        .zip(items)
+        .filter(|(_, item)| by_value(item, x) == Ordering::Equal)
+        .map(|(at, _)| at))
 }
 
 /// `H v f`: the position of every element equal to `x`, always as a vector,
-/// empty when there is none. Calc has no such command; its
+/// empty when there is none. Calc has no such command; for real numbers its
 /// `vmask(map(eq, v, x), index(n))` is the same.
 pub fn find_all(v: &Value, x: &Value, _mode: &Mode) -> Result<Value, CalcError> {
-    let Value::Vector(items) = v else {
-        return Err(CalcError::Domain("v f needs a vector"));
-    };
-    let found = items
-        .iter()
-        .enumerate()
-        .filter(|(_, item)| by_value(item, x) == Ordering::Equal)
-        .map(|(i, _)| Value::from_int(i + 1))
-        .collect();
-    Ok(Value::Vector(found))
+    Ok(Value::Vector(
+        positions(v, x)?.map(Value::from_int).collect(),
+    ))
 }
 
 /// `v r`: vector under the position `n`, element `n` counting from 1, as

@@ -113,9 +113,10 @@ enum VarOp {
     Unstore,
 }
 
-enum Pending {
-    None,
-    Var { op: VarOp, name: String },
+/// A variable command waiting for its name.
+struct Pending {
+    op: VarOp,
+    name: String,
 }
 
 /// Rows down one column of the variables dialog. Two columns fill a page.
@@ -140,7 +141,7 @@ pub(crate) enum Overlay {
 }
 
 /// Longest value text the trail dialog keeps for display. A row is
-/// narrower, so a longer value still ends in `..`.
+/// narrower, so a longer value is still cut with `$`.
 const TRAIL_TEXT_MAX: usize = 512;
 
 /// The trail as the dialog shows it. Each value is formatted once, when the
@@ -197,7 +198,7 @@ pub struct App {
     engine: Engine,
     entry: Entry,
     prefix: Prefix,
-    pending: Pending,
+    pending: Option<Pending>,
     overlay: Option<Overlay>,
     /// Shortcut-list columns and rows that fit the current window. A page is
     /// rows times columns.
@@ -234,7 +235,7 @@ impl App {
             engine: Engine::new(),
             entry: Entry::new(),
             prefix: Prefix::None,
-            pending: Pending::None,
+            pending: None,
             overlay: None,
             help_cols: 3,
             help_rows: crate::docs::HELP_ROWS,
@@ -270,11 +271,9 @@ impl App {
 
     fn scroll_stack(&mut self, key: Key) {
         let (width, rows) = self.stack_view.get();
-        let lines = self.engine.stack_lines();
+        let lines = self.engine.last_stack_lines(rows);
         let len = lines
             .iter()
-            .rev()
-            .take(rows)
             .map(|line| line.chars().count())
             .max()
             .unwrap_or(0);
@@ -456,8 +455,8 @@ impl App {
     /// Text inside the prompt, without the `❯` prefix or the cursor.
     pub fn composer_text(&self) -> String {
         match &self.pending {
-            Pending::Var { op, name } => format!("{}: {name}", var_prompt(*op)),
-            Pending::None => self.entry.as_str().to_string(),
+            Some(Pending { op, name }) => format!("{}: {name}", var_prompt(*op)),
+            None => self.entry.as_str().to_string(),
         }
     }
 
@@ -510,27 +509,12 @@ impl App {
             Some(VectorMode::Accumulate) => parts.push("accum".to_string()),
             None => {}
         }
-        let prefix = match self.prefix {
-            Prefix::F => Some("f"),
-            Prefix::M => Some("m"),
-            Prefix::C => Some("c"),
-            Prefix::D => Some("d"),
-            Prefix::B => Some("b"),
-            Prefix::K => Some("k"),
-            Prefix::S => Some("s"),
-            Prefix::T => Some("t"),
-            Prefix::V => Some("v"),
-            Prefix::R => Some("r"),
-            Prefix::O => Some("O"),
-            Prefix::Od => Some("Od"),
-            Prefix::None => None,
-        };
-        if let Some(keys) = prefix {
-            parts.push(
-                crate::docs::mode_label(keys)
-                    .unwrap_or_else(|| panic!("no mode label for {keys}"))
-                    .to_string(),
-            );
+        match self.prefix {
+            Prefix::None => {}
+            // The trail writes these two as `V` and `O d`.
+            Prefix::V => parts.push("v-".to_string()),
+            Prefix::Od => parts.push("Od-".to_string()),
+            prefix => parts.push(format!("{}-", prefix_keys(prefix))),
         }
         parts
     }
@@ -553,7 +537,7 @@ impl App {
         // `q` is a letter while a name is typed. List dialogs ignore it. A
         // radix literal above 26 can use it as a digit: `36#q` is 26. Ctrl-C
         // still quits.
-        let naming = matches!(self.pending, Pending::Var { .. });
+        let naming = self.pending.is_some();
         let radix_digit = self.entry.accepts('q', self.engine.mode().radix);
         let quit = match key {
             Key::Ctrl('c') | Key::Ctrl('C') => true,
@@ -600,7 +584,7 @@ impl App {
             }
             None => {}
         }
-        if !matches!(self.pending, Pending::None) {
+        if self.pending.is_some() {
             self.press_pending(key);
             return;
         }
@@ -787,7 +771,7 @@ impl App {
     fn cancel(&mut self) {
         self.entry.clear();
         self.prefix = Prefix::None;
-        self.pending = Pending::None;
+        self.pending = None;
         self.overlay = None;
         self.clear_ih();
         self.engine.clear_message();
@@ -806,6 +790,12 @@ impl App {
         op(&mut self.engine);
         self.engine.set_vector_mode(None);
         self.clear_ih();
+    }
+
+    /// `V M`, `V R`, or `V U`, for the next operation.
+    fn arm(&mut self, mode: VectorMode) {
+        self.vector_mode = Some(mode);
+        self.engine.clear_message();
     }
 
     fn duplicate(&mut self) {
@@ -923,46 +913,39 @@ impl App {
         }
     }
 
-    fn pending_text(&mut self) -> Option<&mut String> {
-        match &mut self.pending {
-            Pending::Var { name, .. } => Some(name),
-            Pending::None => None,
-        }
-    }
-
     fn pop_pending(&mut self) {
-        let empty = self.pending_text().is_none_or(|name| name.pop().is_none());
-        if empty {
-            self.pending = Pending::None;
+        if let Some(pending) = &mut self.pending
+            && pending.name.pop().is_none()
+        {
+            self.pending = None;
         }
     }
 
     fn finish_pending(&mut self) {
-        match std::mem::replace(&mut self.pending, Pending::None) {
-            Pending::Var { op, name } => self.apply_var(op, &name),
-            Pending::None => {}
+        if let Some(Pending { op, name }) = self.pending.take() {
+            self.apply_var(op, &name);
         }
     }
 
     fn push_var_char(&mut self, c: char) {
-        let quick = matches!(
-            &self.pending,
-            Pending::Var { name, .. } if name.is_empty() && c.is_ascii_digit()
-        );
-        if quick {
-            let Pending::Var { op, .. } = std::mem::replace(&mut self.pending, Pending::None)
-            else {
-                return;
-            };
-            self.apply_var(op, &format!("q{c}"));
-            return;
-        }
-        let Some(name) = self.pending_text() else {
+        let Some(Pending { op, name }) = &mut self.pending else {
             return;
         };
-        if crate::engine::extends_var(name, c) {
+        if name.is_empty() && c.is_ascii_digit() {
+            let op = *op;
+            self.pending = None;
+            self.apply_var(op, &format!("q{c}"));
+        } else if crate::engine::extends_var(name, c) {
             name.push(c);
         }
+    }
+
+    /// Ask for the variable that `op` works on.
+    fn ask(&mut self, op: VarOp) {
+        self.pending = Some(Pending {
+            op,
+            name: String::new(),
+        });
     }
 
     fn apply_var(&mut self, op: VarOp, name: &str) {
@@ -1045,53 +1028,22 @@ impl App {
             (Prefix::K, 'p') => self.run(Engine::prime_test),
             (Prefix::K, 'f') => self.run(Engine::prime_factors),
             (Prefix::K, 't') => self.run(Engine::totient),
-            (Prefix::K, 'n') => {
-                if self.hyperbolic {
-                    self.run(Engine::nth_prime);
-                } else if self.inverse {
-                    self.run(Engine::prev_prime);
-                } else {
-                    self.run(Engine::next_prime);
-                }
-            }
-            (Prefix::K, 'c') => {
-                if self.hyperbolic {
-                    self.run(Engine::perm);
-                } else {
-                    self.run(Engine::choose);
-                }
-            }
-            (Prefix::K, 's') => {
-                if self.hyperbolic {
-                    self.run(Engine::stirling_second);
-                } else {
-                    self.run(Engine::stirling_first);
-                }
-            }
-            (Prefix::S, 's') => {
-                self.pending = Pending::Var {
-                    op: VarOp::Store { pop: false },
-                    name: String::new(),
-                };
-            }
-            (Prefix::S, 't') => {
-                self.pending = Pending::Var {
-                    op: VarOp::Store { pop: true },
-                    name: String::new(),
-                };
-            }
-            (Prefix::S, 'r') => {
-                self.pending = Pending::Var {
-                    op: VarOp::Recall,
-                    name: String::new(),
-                };
-            }
-            (Prefix::S, 'u') => {
-                self.pending = Pending::Var {
-                    op: VarOp::Unstore,
-                    name: String::new(),
-                };
-            }
+            (Prefix::K, 'n') => self.by_flags(
+                Engine::next_prime,
+                Engine::prev_prime,
+                Engine::nth_prime,
+                Engine::nth_prime,
+            ),
+            (Prefix::K, 'c') => self.either(self.hyperbolic, Engine::perm, Engine::choose),
+            (Prefix::K, 's') => self.either(
+                self.hyperbolic,
+                Engine::stirling_second,
+                Engine::stirling_first,
+            ),
+            (Prefix::S, 's') => self.ask(VarOp::Store { pop: false }),
+            (Prefix::S, 't') => self.ask(VarOp::Store { pop: true }),
+            (Prefix::S, 'r') => self.ask(VarOp::Recall),
+            (Prefix::S, 'u') => self.ask(VarOp::Unstore),
             (Prefix::S, 'l') => self.open_variables(),
             (Prefix::S, d) if d.is_ascii_digit() => {
                 self.run(|engine| engine.store(&format!("q{d}"), false));
@@ -1108,37 +1060,16 @@ impl App {
             (Prefix::V, 'J') => self.run(Engine::conj_transpose),
             (Prefix::V, 'D') => self.run(Engine::determinant),
             (Prefix::V, '+') => self.run(Engine::rdup),
-            (Prefix::V, 'f') => {
-                if self.hyperbolic {
-                    self.run(Engine::find_all);
-                } else {
-                    self.run(Engine::find);
-                }
-            }
+            (Prefix::V, 'f') => self.either(self.hyperbolic, Engine::find_all, Engine::find),
             (Prefix::V, 'r') => self.run(Engine::element),
-            (Prefix::V, 'S') => {
-                if self.inverse {
-                    self.run(Engine::rsort);
-                } else {
-                    self.run(Engine::sort);
-                }
-            }
+            (Prefix::V, 'S') => self.either(self.inverse, Engine::rsort, Engine::sort),
             (Prefix::V, 'T') => self.run(Engine::trace),
             (Prefix::V, 'i') => self.run(Engine::identity),
             (Prefix::V, 'C') => self.run(Engine::cross),
             (Prefix::V, '&') => self.run(Engine::reciprocal),
-            (Prefix::V, 'M') => {
-                self.vector_mode = Some(VectorMode::Map);
-                self.engine.clear_message();
-            }
-            (Prefix::V, 'R') => {
-                self.vector_mode = Some(VectorMode::Reduce);
-                self.engine.clear_message();
-            }
-            (Prefix::V, 'U') => {
-                self.vector_mode = Some(VectorMode::Accumulate);
-                self.engine.clear_message();
-            }
+            (Prefix::V, 'M') => self.arm(VectorMode::Map),
+            (Prefix::V, 'R') => self.arm(VectorMode::Reduce),
+            (Prefix::V, 'U') => self.arm(VectorMode::Accumulate),
             (Prefix::V, 'G') => {
                 let reverse = self.inverse;
                 self.run(|engine| engine.grade(reverse));
@@ -1302,29 +1233,15 @@ impl App {
             '-' => self.run(Engine::sub),
             '*' => self.run(Engine::mul),
             '/' => self.run(Engine::div),
-            '^' => {
-                if self.inverse {
-                    self.run(Engine::nth_root);
-                } else {
-                    self.run(Engine::power);
-                }
-            }
-            '\\' => {
-                if self.hyperbolic {
-                    self.run(Engine::divrem);
-                } else {
-                    self.run(Engine::idiv);
-                }
-            }
+            '^' => self.either(self.inverse, Engine::nth_root, Engine::power),
+            '\\' => self.either(self.hyperbolic, Engine::divrem, Engine::idiv),
             '%' => self.run(Engine::modulo),
-            '@' => {
-                let op = match (self.inverse, self.hyperbolic) {
-                    (_, true) => Engine::pick,
-                    (true, false) => Engine::roll_to,
-                    (false, false) => Engine::roll_from,
-                };
-                self.run(op);
-            }
+            '@' => self.by_flags(
+                Engine::roll_from,
+                Engine::roll_to,
+                Engine::pick,
+                Engine::pick,
+            ),
             ':' => self.run(Engine::div_fraction),
             '!' => self.run(Engine::factorial),
             'k' => self.prefix = Prefix::K,
@@ -1334,41 +1251,23 @@ impl App {
             'r' => self.prefix = Prefix::R,
             'n' => self.run(Engine::negate),
             '&' => self.run(Engine::reciprocal),
-            'Q' => {
-                if self.inverse {
-                    self.run(Engine::square);
-                } else {
-                    self.run(Engine::sqrt);
-                }
-            }
+            'Q' => self.either(self.inverse, Engine::square, Engine::sqrt),
             'A' => self.run(Engine::abs),
-            'F' => self.trig(Engine::floor, Engine::ceil, Engine::ffloor, Engine::fceil),
-            'R' => self.trig(Engine::round, Engine::trunc, Engine::fround, Engine::ftrunc),
-            'S' => self.trig(Engine::sin, Engine::asin, Engine::sinh, Engine::asinh),
-            'C' => self.trig(Engine::cos, Engine::acos, Engine::cosh, Engine::acosh),
-            'T' => self.trig(Engine::tan, Engine::atan, Engine::tanh, Engine::atanh),
+            'F' => self.by_flags(Engine::floor, Engine::ceil, Engine::ffloor, Engine::fceil),
+            'R' => self.by_flags(Engine::round, Engine::trunc, Engine::fround, Engine::ftrunc),
+            'S' => self.by_flags(Engine::sin, Engine::asin, Engine::sinh, Engine::asinh),
+            'C' => self.by_flags(Engine::cos, Engine::acos, Engine::cosh, Engine::acosh),
+            'T' => self.by_flags(Engine::tan, Engine::atan, Engine::tanh, Engine::atanh),
             'L' => {
                 // Calc's ln key flips inverse, then uses the exp family.
                 self.inverse = !self.inverse;
                 self.exp_family();
             }
             'E' | 'e' => self.exp_family(),
-            'B' => {
-                if self.inverse {
-                    self.run(Engine::antilog);
-                } else {
-                    self.run(Engine::log);
-                }
-            }
+            'B' => self.either(self.inverse, Engine::antilog, Engine::log),
             'J' => self.run(Engine::conj),
             'G' => self.run(Engine::arg),
-            'P' => {
-                if self.hyperbolic {
-                    self.run(Engine::push_e);
-                } else {
-                    self.run(Engine::push_pi);
-                }
-            }
+            'P' => self.either(self.hyperbolic, Engine::push_e, Engine::push_pi),
             'K' => self.open_constants(),
             'p' => self.run(Engine::take_precision),
             'm' => self.prefix = Prefix::M,
@@ -1390,7 +1289,13 @@ impl App {
         }
     }
 
-    fn trig(
+    /// `yes` when the flag is set, otherwise `no`.
+    fn either(&mut self, flag: bool, yes: fn(&mut Engine), no: fn(&mut Engine)) {
+        self.run(if flag { yes } else { no });
+    }
+
+    /// The command for the pending `I` and `H`: none, `I`, `H`, or both.
+    fn by_flags(
         &mut self,
         plain: fn(&mut Engine),
         inverse: fn(&mut Engine),
@@ -1407,13 +1312,7 @@ impl App {
     }
 
     fn exp_family(&mut self) {
-        let op = match (self.inverse, self.hyperbolic) {
-            (false, false) => Engine::exp,
-            (true, false) => Engine::ln,
-            (false, true) => Engine::exp10,
-            (true, true) => Engine::log10,
-        };
-        self.run(op);
+        self.by_flags(Engine::exp, Engine::ln, Engine::exp10, Engine::log10);
     }
 
     /// Run one script word. Stop at the first bad key so a later key cannot
@@ -1430,7 +1329,7 @@ impl App {
     /// `(…` open; the next word continues it. At the end of the script, finish
     /// a prompt that never got its answer.
     fn settle_word(&mut self, end: bool) -> Result<(), EvalError> {
-        if self.pending_answer_ready() {
+        if self.pending.as_ref().is_some_and(|p| !p.name.is_empty()) {
             self.finish_pending();
             self.script_boundary()?;
         }
@@ -1443,8 +1342,8 @@ impl App {
         if !self.entry.is_empty() && !self.commit_entry() {
             return Err(self.eval_status());
         }
-        if end && let Some(message) = self.incomplete_prompt() {
-            return Err(EvalError::Prompt(message));
+        if end && self.pending.is_some() {
+            return Err(EvalError::Prompt("variable needs a name"));
         }
         Ok(())
     }
@@ -1498,21 +1397,6 @@ impl App {
             Status::UnknownKey => EvalError::UnknownKey,
             Status::Note(text) => EvalError::Note(text.clone()),
             Status::Empty => EvalError::Note(String::new()),
-        }
-    }
-
-    /// A prompt word such as `name` after `s s`.
-    fn pending_answer_ready(&self) -> bool {
-        match &self.pending {
-            Pending::Var { name, .. } => !name.is_empty(),
-            Pending::None => false,
-        }
-    }
-
-    fn incomplete_prompt(&self) -> Option<&'static str> {
-        match &self.pending {
-            Pending::None => None,
-            Pending::Var { .. } => Some("variable needs a name"),
         }
     }
 }

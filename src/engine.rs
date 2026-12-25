@@ -172,7 +172,13 @@ impl Engine {
 
     /// Oldest first. The last line is the top of the stack.
     pub fn stack_lines(&self) -> Vec<String> {
-        self.stack
+        self.last_stack_lines(self.stack.len())
+    }
+
+    /// The last `rows` of [`Self::stack_lines`]. The screen asks for the rows
+    /// it shows, as formatting a huge number takes a while.
+    pub(crate) fn last_stack_lines(&self, rows: usize) -> Vec<String> {
+        self.stack[self.stack.len().saturating_sub(rows)..]
             .iter()
             .map(|value| radix::format_value(value, &self.mode))
             .collect()
@@ -214,10 +220,6 @@ impl Engine {
     /// `V M` or `V R` for the next command. The key map clears it after.
     pub fn set_vector_mode(&mut self, mode: Option<VectorMode>) {
         self.vector_mode = mode;
-    }
-
-    fn mapping(&self) -> bool {
-        self.vector_mode == Some(VectorMode::Map)
     }
 
     /// Oldest first.
@@ -419,24 +421,12 @@ impl Engine {
     /// `V M *` multiplies element by element.
     pub fn mul(&mut self) {
         self.reduce_identity = Some(1);
-        self.mul_inner();
+        self.binop_mapped(value::mul, vector::mul);
         self.reduce_identity = None;
     }
 
-    fn mul_inner(&mut self) {
-        if self.mapping() {
-            self.binop_mod(value::mul);
-        } else {
-            self.binop_whole(vector::mul);
-        }
-    }
-
     pub fn div(&mut self) {
-        if self.mapping() {
-            self.binop_mod(value::div);
-        } else {
-            self.binop_whole(vector::div);
-        }
+        self.binop_mapped(value::div, vector::div);
     }
 
     pub fn div_fraction(&mut self) {
@@ -553,15 +543,8 @@ impl Engine {
                 self.mode.prec,
             )))
         });
-        match random::random(&limit, &self.mode) {
-            Ok(value) => {
-                self.checkpoint();
-                self.record(&value);
-                self.stack.push(value);
-                self.succeed();
-            }
-            Err(err) => self.fail(err),
-        }
+        let result = random::random(&limit, &self.mode);
+        self.finish(0, result);
     }
 
     /// `k h`. The count on top, the limit under it: that many values of
@@ -728,8 +711,6 @@ impl Engine {
         self.succeed();
     }
 
-    /// `v p`. Pop a count, then pack that many values into one vector, the
-    /// deepest first. `1 2 3 3 v p` is `[1, 2, 3]`.
     /// `V S`, as Calc's `sort`.
     pub fn sort(&mut self) {
         self.unary_whole(vector::sort);
@@ -752,35 +733,32 @@ impl Engine {
 
     /// `V H`: vector under the count, as Calc's `histogram` with a count.
     pub fn histogram(&mut self) {
-        self.vector_mode = None;
-        self.binop_whole(vector::histogram);
+        self.binop_unmapped(vector::histogram);
     }
 
     /// `v b`: value under the count, as Calc's `cvec`.
     pub fn build(&mut self) {
-        self.vector_mode = None;
-        self.binop_whole(vector::build);
+        self.binop_unmapped(vector::build);
     }
 
     /// `v r`: vector under the position, as Calc's `mrow`.
     pub fn element(&mut self) {
-        self.vector_mode = None;
-        self.binop_whole(vector::element);
+        self.binop_unmapped(vector::element);
     }
 
     /// `v f`: vector under the value, as Calc's `find`. `V M` and `V R` are
     /// ignored, as for `v p`.
     pub fn find(&mut self) {
-        self.vector_mode = None;
-        self.binop_whole(vector::find);
+        self.binop_unmapped(vector::find);
     }
 
     /// `H v f`: the positions of every match, as a vector.
     pub fn find_all(&mut self) {
-        self.vector_mode = None;
-        self.binop_whole(vector::find_all);
+        self.binop_unmapped(vector::find_all);
     }
 
+    /// `v p`. Pop a count, then pack that many values into one vector, the
+    /// deepest first. `1 2 3 3 v p` is `[1, 2, 3]`.
     pub fn pack(&mut self) {
         let Some(top) = self.stack.last() else {
             self.fail(CalcError::StackUnderflow);
@@ -891,11 +869,7 @@ impl Engine {
     }
 
     pub fn power(&mut self) {
-        if self.mapping() {
-            self.binop_mod(value::pow);
-        } else {
-            self.binop_whole(vector::pow);
-        }
+        self.binop_mapped(value::pow, vector::pow);
     }
 
     /// Degree on top. An integer degree uses an exact root when there is one.
@@ -914,11 +888,7 @@ impl Engine {
     }
 
     pub fn square(&mut self) {
-        if self.mapping() {
-            self.unary_mod(value::square);
-        } else {
-            self.unary_whole(vector::square);
-        }
+        self.unary_mapped(value::square, vector::square);
     }
 
     pub fn negate(&mut self) {
@@ -926,20 +896,12 @@ impl Engine {
     }
 
     pub fn reciprocal(&mut self) {
-        if self.mapping() {
-            self.unary_mod(value::recip);
-        } else {
-            self.unary_whole(vector::recip);
-        }
+        self.unary_mapped(value::recip, vector::recip);
     }
 
     /// A vector gives its length, as Calc's `abs`: `[3, 4]` is `5`.
     pub fn abs(&mut self) {
-        if self.mapping() {
-            self.unary(value::abs);
-        } else {
-            self.unary_whole(vector::abs);
-        }
+        self.unary_mapped(value::abs, vector::abs);
     }
 
     pub fn floor(&mut self) {
@@ -1066,11 +1028,7 @@ impl Engine {
     }
 
     pub fn abssqr(&mut self) {
-        if self.mapping() {
-            self.unary(value::abssqr);
-        } else {
-            self.unary_whole(vector::abssqr);
-        }
+        self.unary_mapped(value::abssqr, vector::abssqr);
     }
 
     pub fn sign(&mut self) {
@@ -1347,22 +1305,60 @@ impl Engine {
             Some(VectorMode::Accumulate) => return self.fail(ACCUM_NEEDS_BINARY),
             _ => {}
         }
-        let result = if let Some(top) = self.stack.last() {
-            op(top, &self.mode).and_then(value::in_range)
-        } else {
-            self.fail(CalcError::StackUnderflow);
-            return;
+        let result = match self.stack.last() {
+            Some(top) => op(top, &self.mode).and_then(value::in_range),
+            None => Err(CalcError::StackUnderflow),
         };
+        self.finish(1, result);
+    }
+
+    /// Replace the top `pops` values with a result, as one undo step and one
+    /// trail entry. An error leaves the stack as it was.
+    fn finish(&mut self, pops: usize, result: Result<Value, CalcError>) {
         match result {
             Ok(value) => {
                 self.checkpoint();
-                self.stack.pop();
+                self.stack.truncate(self.stack.len() - pops);
                 self.record(&value);
                 self.stack.push(value);
                 self.succeed();
             }
             Err(err) => self.fail(err),
         }
+    }
+
+    /// `whole` on the top value, or under `V M` `leaf` on each element.
+    /// `leaf` sees modulo forms.
+    fn unary_mapped(
+        &mut self,
+        leaf: impl Fn(&Value, &Mode) -> Result<Value, CalcError>,
+        whole: impl Fn(&Value, &Mode) -> Result<Value, CalcError>,
+    ) {
+        if self.vector_mode == Some(VectorMode::Map) {
+            self.unary_mod(leaf);
+        } else {
+            self.unary_whole(whole);
+        }
+    }
+
+    /// [`Self::unary_mapped`] for two arguments.
+    fn binop_mapped(
+        &mut self,
+        leaf: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>,
+        whole: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>,
+    ) {
+        if self.vector_mode == Some(VectorMode::Map) {
+            self.binop_mod(leaf);
+        } else {
+            self.binop_whole(whole);
+        }
+    }
+
+    /// [`Self::binop_whole`] for a command that ignores `V M`, `V R`, and
+    /// `V U`, as `v p` does.
+    fn binop_unmapped(&mut self, op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>) {
+        self.vector_mode = None;
+        self.binop_whole(op);
     }
 
     /// A two-argument operation, element by element through vectors. A
@@ -1395,127 +1391,68 @@ impl Engine {
     /// Replace the top two with `op` of them, the deeper one first. `op`
     /// sees a vector whole. Under `V R` it folds over the top vector instead.
     fn binop_whole(&mut self, op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>) {
-        match self.vector_mode {
-            Some(VectorMode::Reduce) => return self.reduce(op),
-            Some(VectorMode::Accumulate) => return self.accumulate(op),
-            _ => {}
-        }
-        let result = if self.stack.len() >= 2 {
-            let n = self.stack.len();
-            op(&self.stack[n - 2], &self.stack[n - 1], &self.mode).and_then(value::in_range)
-        } else {
-            self.fail(CalcError::StackUnderflow);
-            return;
+        let result = match self.vector_mode {
+            Some(VectorMode::Reduce) => return self.finish(1, self.reduce(op)),
+            Some(VectorMode::Accumulate) => return self.finish(1, self.accumulate(op)),
+            _ => match self.stack.as_slice() {
+                [.., a, b] => op(a, b, &self.mode).and_then(value::in_range),
+                _ => Err(CalcError::StackUnderflow),
+            },
         };
-        match result {
-            Ok(value) => {
-                self.checkpoint();
-                self.stack.pop();
-                self.stack.pop();
-                self.record(&value);
-                self.stack.push(value);
-                self.succeed();
-            }
-            Err(err) => self.fail(err),
+        self.finish(2, result);
+    }
+
+    /// `V U`. `[a, b, c]` becomes `[a, op(a, b), op(op(a, b), c)]`, as
+    /// Calc's `accum`. A matrix goes row by row, as in Calc, and an empty
+    /// vector is an error.
+    fn accumulate(
+        &self,
+        op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>,
+    ) -> Result<Value, CalcError> {
+        let items = match self.stack.last() {
+            Some(Value::Vector(items)) => items,
+            Some(_) => return Err(ACCUM_NEEDS_VECTOR),
+            None => return Err(CalcError::StackUnderflow),
+        };
+        let (first, rest) = items.split_first().ok_or(ACCUM_EMPTY)?;
+        let mut out = vec![first.clone()];
+        let mut held = 0;
+        for item in rest {
+            let next = value::in_range(op(&out[out.len() - 1], item, &self.mode)?)?;
+            // Every step is kept, so the sizes add up.
+            vector::hold(&mut held, &next)?;
+            out.push(next);
         }
+        // One level deeper than the steps, which may be too deep.
+        value::in_range(Value::Vector(out))
     }
 
     /// `V R`. `[a, b, c]` becomes `op(op(a, b), c)`. A matrix, a vector of
     /// vectors of one length, folds over all its elements, as in Calc:
     /// `[[1, 2], [3, 4]] V R +` is `10`. An empty vector gives the identity
     /// of `+`, `-`, or `*`.
-    /// `V U`. `[a, b, c]` becomes `[a, op(a, b), op(op(a, b), c)]`, as
-    /// Calc's `accum`. A matrix goes row by row, as in Calc, and an empty
-    /// vector is an error.
-    fn accumulate(&mut self, op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>) {
-        let Some(top) = self.stack.last() else {
-            self.fail(CalcError::StackUnderflow);
-            return;
+    fn reduce(
+        &self,
+        op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>,
+    ) -> Result<Value, CalcError> {
+        let items = match self.stack.last() {
+            Some(Value::Vector(items)) => items,
+            Some(_) => return Err(REDUCE_NEEDS_VECTOR),
+            None => return Err(CalcError::StackUnderflow),
         };
-        let Value::Vector(items) = top else {
-            self.fail(ACCUM_NEEDS_VECTOR);
-            return;
+        let cells = matrix_cells(items).unwrap_or_else(|| items.iter().collect());
+        let Some((&first, rest)) = cells.split_first() else {
+            return self
+                .reduce_identity
+                .map(Value::from_int)
+                .ok_or(REDUCE_EMPTY);
         };
-        let Some((first, rest)) = items.split_first() else {
-            self.fail(ACCUM_EMPTY);
-            return;
-        };
-        let mut acc = first.clone();
-        let mut out = vec![acc.clone()];
-        let mut held = 0;
-        for item in rest {
-            let next = op(&acc, item, &self.mode).and_then(value::in_range);
-            // Every step is kept, so the sizes add up.
-            match next.and_then(|next| vector::hold(&mut held, &next).map(|()| next)) {
-                Ok(next) => {
-                    out.push(next.clone());
-                    acc = next;
-                }
-                Err(err) => {
-                    self.fail(err);
-                    return;
-                }
-            }
-        }
-        // One level deeper than the steps, which may be too deep.
-        let value = match value::in_range(Value::Vector(out)) {
-            Ok(value) => value,
-            Err(err) => {
-                self.fail(err);
-                return;
-            }
-        };
-        self.checkpoint();
-        self.stack.pop();
-        self.record(&value);
-        self.stack.push(value);
-        self.succeed();
-    }
-
-    fn reduce(&mut self, op: impl Fn(&Value, &Value, &Mode) -> Result<Value, CalcError>) {
-        let Some(top) = self.stack.last() else {
-            self.fail(CalcError::StackUnderflow);
-            return;
-        };
-        let Value::Vector(items) = top else {
-            self.fail(REDUCE_NEEDS_VECTOR);
-            return;
-        };
-        let cells: Vec<&Value> = match matrix_cells(items) {
-            Some(cells) => cells,
-            None => items.iter().collect(),
-        };
-        let Some((first, rest)) = cells.split_first() else {
-            match self.reduce_identity {
-                Some(identity) => {
-                    let value = Value::from_int(identity);
-                    self.checkpoint();
-                    self.stack.pop();
-                    self.record(&value);
-                    self.stack.push(value);
-                    self.succeed();
-                }
-                None => self.fail(REDUCE_EMPTY),
-            }
-            return;
-        };
-        let mut acc = (*first).clone();
-        for item in rest {
-            let next = op(&acc, item, &self.mode).and_then(value::in_range);
+        rest.iter().try_fold(first.clone(), |acc, item| {
+            let next = value::in_range(op(&acc, item, &self.mode)?)?;
             // `V R H \` doubles the result at every step.
-            match next.and_then(|next| vector::hold(&mut 0, &next).map(|()| next)) {
-                Ok(next) => acc = next,
-                Err(err) => {
-                    self.fail(err);
-                    return;
-                }
-            }
-        }
-        self.checkpoint();
-        self.stack.pop();
-        self.record(&acc);
-        self.stack.push(acc);
-        self.succeed();
+            vector::hold(&mut 0, &next)?;
+            Ok(next)
+        })
     }
 }
 
